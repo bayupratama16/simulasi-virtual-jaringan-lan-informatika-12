@@ -1,0 +1,3417 @@
+<!doctype html>
+<html lang="id" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simulasi Jaringan LAN Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        box-sizing: border-box;
+        font-family: "Space Grotesk", sans-serif;
+      }
+      .mono {
+        font-family: "JetBrains Mono", monospace;
+      }
+
+      .device-item {
+        cursor: grab;
+        user-select: none;
+        transition:
+          transform 0.15s,
+          box-shadow 0.15s;
+      }
+      .device-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+      }
+      .device-item:active,
+      .device-item.dragging {
+        cursor: grabbing;
+        transform: scale(1.05);
+        z-index: 1000;
+      }
+
+      .canvas-device {
+        cursor: move;
+        user-select: none;
+        transition: filter 0.2s;
+      }
+      .canvas-device:hover {
+        filter: brightness(1.2);
+      }
+      .canvas-device.selected {
+        filter: drop-shadow(0 0 8px #38bdf8);
+      }
+      .canvas-device.connecting {
+        filter: drop-shadow(0 0 12px #22c55e);
+      }
+
+      .connection-line {
+        stroke: #475569;
+        stroke-width: 3;
+        stroke-linecap: round;
+        cursor: pointer;
+        transition: stroke 0.2s;
+      }
+      .connection-line:hover {
+        stroke: #f59e0b;
+      }
+      .connection-line.active {
+        stroke: #22c55e;
+        stroke-dasharray: 8 4;
+        animation: flowData 0.5s linear infinite;
+      }
+
+      @keyframes flowData {
+        to {
+          stroke-dashoffset: -12;
+        }
+      }
+
+      .packet {
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        background: #22c55e;
+        border-radius: 50%;
+        box-shadow: 0 0 10px #22c55e;
+        pointer-events: none;
+      }
+
+      .glass-panel {
+        background: rgba(15, 23, 42, 0.9);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(56, 189, 248, 0.15);
+      }
+
+      .toolbox-item {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid #334155;
+      }
+
+      .status-led {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .status-led.online {
+        background: #22c55e;
+        box-shadow: 0 0 6px #22c55e;
+      }
+      .status-led.offline {
+        background: #ef4444;
+        box-shadow: 0 0 6px #ef4444;
+      }
+
+      .toast {
+        animation: slideIn 0.3s ease-out;
+      }
+      @keyframes slideIn {
+        from {
+          transform: translateX(100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: scale(0.95);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      .modal-animate {
+        animation: fadeIn 0.3s ease-out;
+      }
+
+      #canvas-area {
+        background-image: radial-gradient(
+          circle at 1px 1px,
+          rgba(56, 189, 248, 0.1) 1px,
+          transparent 0
+        );
+        background-size: 24px 24px;
+      }
+
+      .instruction-box {
+        background: linear-gradient(135deg, #0c4a6e 0%, #082f49 100%);
+        border: 2px solid #0ea5e9;
+      }
+
+      .solution-box-correct {
+        background: linear-gradient(135deg, #14532d 0%, #052e16 100%);
+        border: 2px solid #22c55e;
+      }
+
+      .solution-box-wrong {
+        background: linear-gradient(135deg, #7f1d1d 0%, #450a0a 100%);
+        border: 2px solid #ef4444;
+      }
+
+      .main-wrapper {
+        height: 100%;
+        overflow: auto;
+      }
+
+      .drop-active {
+        background: rgba(56, 189, 248, 0.15) !important;
+        border: 2px dashed #38bdf8 !important;
+      }
+
+      /* Intro Screen Styles */
+      .intro-screen {
+        background: linear-gradient(
+          135deg,
+          #0f172a 0%,
+          #1e293b 50%,
+          #0f172a 100%
+        );
+      }
+
+      .image-slider-container {
+        position: relative;
+        width: 100%;
+        overflow: hidden;
+        border-radius: 16px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        height: 100%;
+      }
+
+      .slider-before,
+      .slider-after {
+        position: absolute;
+        top: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .slider-before {
+        left: 0;
+        z-index: 2;
+      }
+
+      .slider-after {
+        left: 0;
+        z-index: 1;
+      }
+
+      .slider-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .slider-label {
+        position: absolute;
+        top: 12px;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 700;
+        z-index: 10;
+        transition: opacity 0.3s;
+      }
+
+      .slider-label.before {
+        left: 12px;
+      }
+
+      .slider-label.after {
+        right: 12px;
+      }
+
+      .slider-handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        background: #38bdf8;
+        cursor: ew-resize;
+        z-index: 5;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+
+      .slider-handle::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 40px;
+        height: 40px;
+        background: #38bdf8;
+        border-radius: 50%;
+        box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+      }
+
+      .slider-handle::after {
+        content: "⟨⟩";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: white;
+        font-size: 20px;
+        font-weight: bold;
+      }
+
+      /* Bumper Screen Styles */
+      .bumper-screen {
+        background: linear-gradient(
+          135deg,
+          #0c4a6e 0%,
+          #075985 50%,
+          #0c4a6e 100%
+        );
+      }
+
+      .screen-transition {
+        animation: fadeIn 0.5s ease-out;
+      }
+
+      @keyframes pulse-glow {
+        0%,
+        100% {
+          box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+        }
+        50% {
+          box-shadow: 0 0 40px rgba(56, 189, 248, 0.8);
+        }
+      }
+
+      .glow-button {
+        animation: pulse-glow 2s infinite;
+      }
+    </style>
+    <style>
+      @view-transition {
+        navigation: auto;
+      }
+    </style>
+    <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+    <script src="/_sdk/element_sdk.js" type="text/javascript"></script>
+  </head>
+  <body class="h-full bg-slate-950 text-slate-100">
+    <div id="app" class="main-wrapper w-full h-full">
+      <!-- INTRO SCREEN -->
+      <div
+        id="intro-screen"
+        class="intro-screen w-full h-full flex items-center justify-center p-3 screen-transition overflow-hidden"
+      >
+        <div
+          class="max-w-4xl w-full flex flex-col justify-center"
+          style="max-height: 100%"
+        >
+          <!-- Image Slider with Handle -->
+          <div
+            class="image-slider-container mb-4"
+            id="image-slider-container"
+            style="height: clamp(220px, 35vh, 320px)"
+          >
+            <div class="slider-before" id="slider-before">
+              <img
+                src="https://images.unsplash.com/photo-1544197150-b99a580bb7a8?w=800&amp;q=80"
+                alt="Sebelum"
+                class="slider-image"
+              />
+              <div class="slider-label before" id="label-before">Sebelum</div>
+            </div>
+            <div class="slider-after">
+              <img
+                src="https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&amp;q=80"
+                alt="Sesudah"
+                class="slider-image"
+              />
+              <div class="slider-label after" id="label-after">Sesudah</div>
+            </div>
+            <div class="slider-handle" id="slider-handle"></div>
+          </div>
+          <!-- Apersepsi Text -->
+          <div class="text-center space-y-3">
+            <h1
+              class="text-xl md:text-3xl lg:text-4xl font-bold text-cyan-400 mb-2"
+            >
+              Jaringan Menghubungkan Dunia
+            </h1>
+            <div
+              class="bg-slate-900/70 backdrop-blur-sm border border-cyan-500/30 rounded-xl p-3 md:p-4"
+            >
+              <p
+                class="text-sm md:text-base lg:text-lg text-slate-200 leading-relaxed"
+              >
+                Di era digital saat ini,
+                <span class="text-cyan-400 font-semibold"
+                  >jaringan komputer</span
+                >
+                hadir di berbagai lingkungan, seperti rumah, sekolah, kantor,
+                hingga kota pintar. Cara perancangan jaringan yang diterapkan
+                sangat menentukan tingkat
+                <span class="text-emerald-400 font-semibold"
+                  >efisiensi dan keamanannya</span
+                >.
+              </p>
+            </div>
+            <div
+              class="bg-gradient-to-r from-cyan-900/40 to-blue-900/40 border-2 border-cyan-500/50 rounded-xl p-3 md:p-4"
+            >
+              <p class="text-base md:text-xl lg:text-2xl font-bold text-white">
+                🤔 Bagaimana cara merancang jaringan yang efisien dan aman?
+              </p>
+            </div>
+            <button
+              id="btn-continue-intro"
+              class="mt-4 px-6 md:px-10 py-3 md:py-4 bg-cyan-600 hover:bg-cyan-500 text-white text-base md:text-lg font-bold rounded-xl transition-all transform hover:scale-105 shadow-2xl glow-button"
+            >
+              Lanjutkan →
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- BUMPER SCREEN -->
+      <div
+        id="bumper-screen"
+        class="bumper-screen w-full h-full flex items-center justify-center p-4 hidden screen-transition relative"
+      >
+        <button
+          id="btn-back-to-intro"
+          class="absolute top-4 left-4 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white text-sm font-semibold rounded-lg transition-all z-10"
+        >
+          ← Kembali
+        </button>
+        <div class="text-center max-w-3xl">
+          <div class="mb-8 text-6xl md:text-8xl">🌐</div>
+          <h1
+            class="text-4xl md:text-6xl font-bold text-white mb-4 tracking-tight"
+          >
+            Simulasi Jaringan <span class="text-cyan-400">LAN</span>
+          </h1>
+          <p class="text-lg md:text-2xl text-cyan-200 mb-8 italic">
+            Network Builder Simulator
+          </p>
+          <div
+            class="bg-slate-900/70 backdrop-blur-sm border border-cyan-500/30 rounded-2xl p-6 md:p-8 mb-8"
+          >
+            <p class="text-base md:text-xl text-slate-200 leading-relaxed">
+              Rancang dan bangun topologi jaringan
+              <span class="italic">Local Area Network</span> (LAN) dengan cara
+              <span class="italic">drag and drop</span> yang interaktif. Uji
+              konektivitas dan pelajari
+              <span class="italic">troubleshooting</span> jaringan komputer.
+            </p>
+          </div>
+          <div class="space-y-4">
+            <button
+              id="btn-start-game"
+              class="w-full md:w-auto px-10 md:px-16 py-4 md:py-5 bg-emerald-600 hover:bg-emerald-500 text-white text-xl md:text-2xl font-bold rounded-xl transition-all transform hover:scale-105 shadow-2xl glow-button"
+            >
+              🚀 Mulai Simulasi
+            </button>
+            <div
+              class="flex flex-wrap justify-center gap-3 text-xs md:text-sm text-slate-400"
+            >
+              <span class="px-3 py-1 bg-slate-800/50 rounded-full"
+                >✓ <span class="italic">Drag and Drop</span></span
+              >
+              <span class="px-3 py-1 bg-slate-800/50 rounded-full"
+                >✓ Test Konektivitas</span
+              >
+              <span class="px-3 py-1 bg-slate-800/50 rounded-full"
+                >✓ <span class="italic">Troubleshooting</span> Quiz</span
+              >
+              <span class="px-3 py-1 bg-slate-800/50 rounded-full"
+                >✓ 5 Skenario Jaringan</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- GAME SCREEN -->
+      <div id="game-screen" class="w-full h-full flex flex-col hidden">
+        <!-- Header -->
+        <header
+          class="glass-panel px-3 md:px-4 py-2 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-cyan-500/20 shrink-0 gap-2"
+        >
+          <div>
+            <h1
+              id="main-title"
+              class="text-base md:text-xl font-bold text-cyan-400 mono"
+            >
+              Simulasi Jaringan LAN
+            </h1>
+            <p
+              id="subtitle"
+              class="text-[10px] md:text-xs text-slate-400 italic"
+            >
+              Drag and Drop Network Builder
+            </p>
+          </div>
+          <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+            <button
+              id="btn-back-simulator"
+              class="flex-1 sm:flex-none px-3 md:px-4 py-1.5 text-xs md:text-sm bg-slate-700 hover:bg-slate-600 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1 md:gap-2"
+            >
+              <span>←</span> Kembali
+            </button>
+            <button
+              id="btn-instruction"
+              class="flex-1 sm:flex-none px-3 md:px-4 py-1.5 text-xs md:text-sm bg-cyan-600 hover:bg-cyan-500 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1 md:gap-2"
+            >
+              <span>📋</span> Instruksi Baru
+            </button>
+            <button
+              id="btn-reset"
+              class="flex-1 sm:flex-none px-3 md:px-4 py-1.5 text-xs md:text-sm bg-red-600 hover:bg-red-500 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1 md:gap-2"
+            >
+              <span>🔄</span> Reset Semua
+            </button>
+            <button
+              id="btn-show-guide"
+              class="flex-1 sm:flex-none px-3 md:px-4 py-1.5 text-xs md:text-sm bg-cyan-600 hover:bg-cyan-500 rounded-lg font-semibold transition-colors flex items-center justify-center gap-1 md:gap-2"
+            >
+              <span>📘</span> Petunjuk
+            </button>
+          </div>
+        </header>
+        <!-- Instruction Banner -->
+        <div
+          id="instruction-banner"
+          class="mx-3 mt-3 p-3 md:p-4 instruction-box rounded-xl hidden shrink-0"
+        >
+          <div class="flex items-start gap-3">
+            <div class="text-2xl md:text-3xl">📝</div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-base md:text-xl font-bold text-cyan-300 mb-1">
+                INSTRUKSI TUGAS
+              </h3>
+              <p
+                id="instruction-text"
+                class="text-white text-xs md:text-lg leading-relaxed"
+              ></p>
+              <div
+                id="instruction-requirements"
+                class="mt-2 md:mt-3 text-base md:text-sm text-cyan-200"
+              ></div>
+            </div>
+            <button
+              id="btn-hide-instruction"
+              class="text-slate-400 hover:text-white text-lg"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <!-- Solution Box -->
+        <div
+          id="solution-box"
+          class="mx-3 mt-3 p-3 md:p-4 rounded-xl hidden shrink-0"
+        >
+          <div class="flex items-start gap-3">
+            <div class="text-2xl md:text-3xl" id="solution-icon">✅</div>
+            <div class="flex-1 min-w-0">
+              <h3
+                id="solution-title"
+                class="text-base md:text-lg font-bold mb-1"
+              ></h3>
+              <div
+                id="solution-content"
+                class="text-xs md:text-sm leading-relaxed"
+              ></div>
+            </div>
+            <button
+              id="btn-hide-solution"
+              class="text-slate-400 hover:text-white text-lg"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <!-- Main Content - New Layout -->
+        <div
+          class="flex-1 flex flex-col lg:flex-row gap-3 p-3 min-h-0 lg:overflow-hidden overflow-auto"
+        >
+          <!-- Left Sidebar: Toolbox -->
+          <aside class="w-full lg:w-52 flex flex-col gap-3 shrink-0">
+            <!-- Toolbox -->
+            <div
+              class="glass-panel border-cyan-500/20 flex flex-col shrink-0 rounded-xl overflow-hidden flex-1 lg:flex-none"
+            >
+              <div class="p-3 border-b border-slate-700/50 shrink-0">
+                <h2 class="text-sm font-semibold text-cyan-300 mono">
+                  📦 PERANGKAT
+                </h2>
+                <p class="text-[10px] text-slate-500 mt-1 italic">
+                  Drag ke canvas
+                </p>
+              </div>
+              <div
+                class="flex-1 overflow-y-auto p-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2"
+                id="toolbox"
+              >
+                <!-- PC -->
+                <div
+                  class="device-item toolbox-item rounded-lg p-2 flex items-center gap-2"
+                  draggable="true"
+                  data-type="pc"
+                >
+                  <div
+                    class="w-9 h-9 bg-slate-800 rounded flex items-center justify-center shrink-0"
+                  >
+                    <svg
+                      class="w-5 h-5 text-cyan-400"
+                      viewbox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <rect x="2" y="3" width="20" height="14" rx="2" />
+                      <path d="M8 21h8M12 17v4" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-white">PC / Laptop</p>
+                    <p class="text-[9px] text-slate-400 italic">Client</p>
+                  </div>
+                </div>
+                <!-- Switch -->
+                <div
+                  class="device-item toolbox-item rounded-lg p-2 flex items-center gap-2"
+                  draggable="true"
+                  data-type="switch"
+                >
+                  <div
+                    class="w-9 h-9 bg-slate-800 rounded flex items-center justify-center shrink-0"
+                  >
+                    <svg
+                      class="w-5 h-5 text-purple-400"
+                      viewbox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <rect x="2" y="8" width="20" height="8" rx="2" />
+                      <circle cx="6" cy="12" r="1" fill="currentColor" />
+                      <circle cx="10" cy="12" r="1" fill="currentColor" />
+                      <circle cx="14" cy="12" r="1" fill="currentColor" />
+                      <circle cx="18" cy="12" r="1" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-white">Switch</p>
+                    <p class="text-[9px] text-slate-400 italic">Layer 2</p>
+                  </div>
+                </div>
+                <!-- Router -->
+                <div
+                  class="device-item toolbox-item rounded-lg p-2 flex items-center gap-2"
+                  draggable="true"
+                  data-type="router"
+                >
+                  <div
+                    class="w-9 h-9 bg-slate-800 rounded flex items-center justify-center shrink-0"
+                  >
+                    <svg
+                      class="w-5 h-5 text-amber-400"
+                      viewbox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <rect x="2" y="6" width="20" height="12" rx="2" />
+                      <path d="M6 12h2M10 12h2M14 12h2" />
+                      <circle cx="19" cy="9" r="1" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-white">Router</p>
+                    <p class="text-[9px] text-slate-400 italic">Gateway</p>
+                  </div>
+                </div>
+                <!-- Server -->
+                <div
+                  class="device-item toolbox-item rounded-lg p-2 flex items-center gap-2"
+                  draggable="true"
+                  data-type="server"
+                >
+                  <div
+                    class="w-9 h-9 bg-slate-800 rounded flex items-center justify-center shrink-0"
+                  >
+                    <svg
+                      class="w-5 h-5 text-emerald-400"
+                      viewbox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <rect x="4" y="2" width="16" height="6" rx="1" />
+                      <rect x="4" y="10" width="16" height="6" rx="1" />
+                      <rect x="4" y="18" width="16" height="4" rx="1" />
+                      <circle cx="8" cy="5" r="1" fill="currentColor" />
+                      <circle cx="8" cy="13" r="1" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-white">Server</p>
+                    <p class="text-[9px] text-slate-400 italic">Host</p>
+                  </div>
+                </div>
+                <!-- Access Point -->
+                <div
+                  class="device-item toolbox-item rounded-lg p-2 flex items-center gap-2"
+                  draggable="true"
+                  data-type="ap"
+                >
+                  <div
+                    class="w-9 h-9 bg-slate-800 rounded flex items-center justify-center shrink-0"
+                  >
+                    <svg
+                      class="w-5 h-5 text-pink-400"
+                      viewbox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                      <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                      <circle cx="12" cy="20" r="1" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-white">Access Point</p>
+                    <p class="text-[9px] text-slate-400 italic">Wireless</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+          <!-- Center Column: Instruction + Canvas -->
+          <main
+            class="flex-1 flex flex-col gap-3 min-w-0 min-h-[500px] lg:min-h-0"
+          >
+            <!-- Instruction Banner -->
+            <div
+              id="instruction-banner"
+              class="p-3 md:p-4 instruction-box rounded-xl hidden shrink-0"
+            >
+              <div class="flex items-start gap-3">
+                <div class="text-2xl md:text-3xl">📝</div>
+                <div class="flex-1 min-w-0">
+                  <h3 class="text-base md:text-lg font-bold text-cyan-300 mb-2">
+                    INSTRUKSI TUGAS
+                  </h3>
+                  <p
+                    id="instruction-text"
+                    class="text-white text-sm md:text-base leading-relaxed mb-3"
+                  ></p>
+                  <div
+                    id="instruction-requirements"
+                    class="mt-4 md:mt-5 text-xs md:text-sm text-cyan-200"
+                  ></div>
+                </div>
+                <button
+                  id="btn-hide-instruction"
+                  class="text-slate-400 hover:text-white text-lg"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <!-- Solution Box -->
+            <div
+              id="solution-box"
+              class="p-3 md:p-4 rounded-xl hidden shrink-0"
+            >
+              <div class="flex items-start gap-3">
+                <div class="text-2xl md:text-3xl" id="solution-icon">✅</div>
+                <div class="flex-1 min-w-0">
+                  <h3
+                    id="solution-title"
+                    class="text-base md:text-lg font-bold mb-1"
+                  ></h3>
+                  <div
+                    id="solution-content"
+                    class="text-xs md:text-sm leading-relaxed"
+                  ></div>
+                </div>
+                <button
+                  id="btn-hide-solution"
+                  class="text-slate-400 hover:text-white text-lg"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+            <!-- Canvas Area -->
+            <div
+              class="flex-1 relative overflow-hidden rounded-xl glass-panel min-h-0"
+            >
+              <!-- Undo/Redo buttons -->
+              <div class="absolute top-3 left-3 flex gap-2 z-10">
+                <button
+                  id="btn-undo"
+                  class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs rounded-lg font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled
+                >
+                  ↶ Undo
+                </button>
+                <button
+                  id="btn-redo"
+                  class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs rounded-lg font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled
+                >
+                  ↷ Redo
+                </button>
+              </div>
+              <!-- Mode buttons moved to canvas -->
+              <div class="absolute top-3 right-3 flex gap-1 z-10">
+                <button
+                  id="mode-select"
+                  class="px-2 py-1.5 text-[10px] rounded bg-cyan-600 text-white"
+                >
+                  Select
+                </button>
+                <button
+                  id="mode-connect"
+                  class="px-2 py-1.5 text-[10px] rounded bg-slate-700 text-slate-300 hover:bg-slate-600"
+                >
+                  Connect
+                </button>
+                <button
+                  id="mode-delete"
+                  class="px-2 py-1.5 text-[10px] rounded bg-slate-700 text-slate-300 hover:bg-slate-600"
+                >
+                  Delete
+                </button>
+              </div>
+              <svg
+                id="connections-svg"
+                class="absolute inset-0 w-full h-full pointer-events-none"
+                style="z-index: 1"
+              >
+                <g id="connections-group"></g>
+              </svg>
+              <div
+                id="devices-container"
+                class="absolute inset-0"
+                style="z-index: 2"
+              ></div>
+              <div
+                id="packets-container"
+                class="absolute inset-0 pointer-events-none"
+                style="z-index: 3"
+              ></div>
+              <!-- Empty State -->
+              <div
+                id="empty-state"
+                class="absolute inset-0 flex items-center justify-center pointer-events-none p-4"
+              >
+                <div class="text-center">
+                  <div class="text-4xl md:text-6xl mb-4 opacity-20">🔌</div>
+                  <p class="text-slate-500 text-sm md:text-lg">
+                    Klik "Instruksi Baru" untuk memulai
+                  </p>
+                  <p class="text-slate-600 text-xs md:text-sm mt-2 italic">
+                    Drag perangkat dan gunakan mode "Connect" untuk
+                    menghubungkan
+                  </p>
+                </div>
+              </div>
+            </div>
+          </main>
+          <!-- Right Panel: Actions + Log -->
+          <aside
+            class="w-full lg:w-60 glass-panel border-cyan-500/20 flex flex-col shrink-0 rounded-xl overflow-hidden"
+          >
+            <!-- Actions -->
+            <div class="p-3 border-b border-slate-700/50 shrink-0">
+              <h2 class="text-sm font-semibold text-cyan-300 mono mb-3">
+                🧪 UJI JARINGAN
+              </h2>
+              <div class="space-y-2">
+                <button
+                  id="btn-test"
+                  class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-2"
+                >
+                  <span>📡</span> Test Konektivitas
+                </button>
+                <button
+                  id="btn-packet"
+                  class="w-full py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg font-semibold text-xs transition-colors flex items-center justify-center gap-2"
+                >
+                  <span>📦</span>
+                  <span id="packet-btn-text">Kirim Paket Data</span>
+                </button>
+              </div>
+            </div>
+            <!-- Log -->
+            <div class="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div class="p-2 border-b border-slate-700/50 shrink-0">
+                <h3 class="text-xs font-semibold text-slate-400 mono">
+                  LOG AKTIVITAS
+                </h3>
+              </div>
+              <div
+                id="activity-log"
+                class="flex-1 overflow-y-auto p-2 space-y-1 text-[10px] mono bg-slate-900/50 min-h-[100px] lg:min-h-0"
+              >
+                <div class="text-slate-500">Sistem siap...</div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <!-- Quiz Modal -->
+      <div
+        id="quiz-modal"
+        class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden p-4"
+      >
+        <div
+          class="modal-animate bg-slate-900 border-2 border-amber-500 rounded-2xl p-4 md:p-6 max-w-lg w-full shadow-2xl max-h-[90%] overflow-y-auto"
+        >
+          <div class="flex items-center gap-3 mb-4">
+            <div class="text-3xl md:text-4xl">🔧</div>
+            <div>
+              <h3 class="text-lg md:text-xl font-bold text-amber-400 italic">
+                Troubleshooting Quiz
+              </h3>
+              <p class="text-xs md:text-sm text-slate-400">
+                Jawab pertanyaan berikut untuk melanjutkan
+              </p>
+            </div>
+          </div>
+          <div class="bg-slate-800/50 rounded-xl p-3 md:p-4 mb-4">
+            <p
+              class="text-red-400 text-xs md:text-sm mb-2 italic"
+              id="quiz-error-context"
+            ></p>
+            <p
+              class="text-white font-semibold text-sm md:text-base"
+              id="quiz-question"
+            ></p>
+          </div>
+          <div id="quiz-options" class="space-y-2 mb-4"></div>
+          <div class="flex justify-end">
+            <button
+              id="btn-close-quiz"
+              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Confirm Close Modal -->
+      <div
+        id="confirm-modal"
+        class="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] hidden p-4"
+      >
+        <div
+          class="modal-animate bg-slate-900 border-2 border-red-500 rounded-2xl p-4 md:p-6 max-w-md w-full shadow-2xl"
+        >
+          <div class="flex items-center gap-3 mb-4">
+            <div class="text-3xl md:text-4xl">⚠️</div>
+            <div>
+              <h3 class="text-lg md:text-xl font-bold text-red-400">
+                Konfirmasi Tutup
+              </h3>
+            </div>
+          </div>
+          <div
+            class="bg-red-900/30 border border-red-500/50 rounded-xl p-3 md:p-4 mb-4"
+          >
+            <p class="text-red-200 text-sm mb-2">
+              <strong>Apakah Anda yakin ingin menutup quiz?</strong>
+            </p>
+            <p class="text-red-300/80 text-xs">
+              ⚠️ Jika ditutup, semua progres akan di-reset dan Anda harus
+              memulai ulang dari awal dengan instruksi baru.
+            </p>
+          </div>
+          <div class="flex gap-3 justify-end">
+            <button
+              id="btn-cancel-close"
+              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm"
+            >
+              Batal
+            </button>
+            <button
+              id="btn-confirm-close"
+              class="px-4 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-sm font-semibold"
+            >
+              Ya, Reset Semua
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Guide Modal -->
+      <div
+        id="guide-modal"
+        class="fixed inset-0 bg-black/80 flex items-center justify-center z-[60] hidden p-4"
+      >
+        <div
+          class="modal-animate bg-slate-900 border-2 border-cyan-500 rounded-2xl p-4 md:p-6 max-w-2xl w-full shadow-2xl max-h-[90%] overflow-y-auto"
+        >
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="text-3xl md:text-4xl">📘</div>
+              <div>
+                <h3 class="text-lg md:text-xl font-bold text-cyan-400">
+                  Petunjuk Teknis Simulator
+                </h3>
+                <p class="text-xs text-slate-400 italic">
+                  Panduan Lengkap Penggunaan
+                </p>
+              </div>
+            </div>
+            <button
+              id="btn-close-guide"
+              class="text-slate-400 hover:text-white text-2xl"
+            >
+              ✕
+            </button>
+          </div>
+          <div class="space-y-4 text-sm text-slate-200">
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-cyan-500/30"
+            >
+              <h4 class="font-bold text-cyan-300 mb-2">🎯 Cara Memulai</h4>
+              <ol class="list-decimal list-inside space-y-1 text-xs">
+                <li>
+                  Klik tombol <strong>"Instruksi Baru"</strong> untuk
+                  mendapatkan tugas jaringan
+                </li>
+                <li>
+                  Baca instruksi dengan teliti dan perhatikan perangkat yang
+                  dibutuhkan
+                </li>
+                <li>
+                  Mulai drag perangkat dari panel
+                  <strong>PERANGKAT</strong> (kiri) ke canvas (tengah)
+                </li>
+              </ol>
+            </div>
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-purple-500/30"
+            >
+              <h4 class="font-bold text-purple-300 mb-2">
+                📦 Menambahkan Perangkat
+              </h4>
+              <ul class="list-disc list-inside space-y-1 text-xs">
+                <li>
+                  <strong>PC/Laptop</strong>: Perangkat client untuk mengakses
+                  jaringan
+                </li>
+                <li>
+                  <strong>Switch</strong>: Menghubungkan beberapa perangkat
+                  dalam LAN
+                </li>
+                <li>
+                  <strong>Router</strong>: Gateway untuk koneksi ke jaringan
+                  eksternal
+                </li>
+                <li>
+                  <strong>Server</strong>: Menyediakan layanan/resource di
+                  jaringan
+                </li>
+                <li>
+                  <strong>Access Point</strong>: Menyediakan koneksi wireless
+                </li>
+              </ul>
+              <p class="mt-2 text-[10px] text-slate-400 italic">
+                💡 Drag perangkat dari panel kiri ke canvas tengah
+              </p>
+            </div>
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-emerald-500/30"
+            >
+              <h4 class="font-bold text-emerald-300 mb-2">
+                🔗 Menghubungkan Perangkat
+              </h4>
+              <ol class="list-decimal list-inside space-y-1 text-xs">
+                <li>
+                  Klik tombol mode <strong>"Connect"</strong> di kanan atas
+                  canvas
+                </li>
+                <li>Klik perangkat pertama yang ingin dihubungkan</li>
+                <li>Klik perangkat kedua untuk membuat koneksi</li>
+                <li>Garis akan muncul menunjukkan koneksi antar perangkat</li>
+              </ol>
+              <p class="mt-2 text-[10px] text-slate-400 italic">
+                ⚠️ Setiap perangkat memiliki batas port yang tersedia
+              </p>
+            </div>
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-amber-500/30"
+            >
+              <h4 class="font-bold text-amber-300 mb-2">🎮 Mode Operasi</h4>
+              <div class="space-y-2 text-xs">
+                <div>
+                  <strong class="text-cyan-400">Select</strong>: Pilih dan drag
+                  perangkat untuk memindahkannya
+                </div>
+                <div>
+                  <strong class="text-emerald-400">Connect</strong>: Hubungkan
+                  dua perangkat dengan kabel
+                </div>
+                <div>
+                  <strong class="text-red-400">Delete</strong>: Hapus perangkat
+                  atau koneksi yang tidak diperlukan
+                </div>
+              </div>
+            </div>
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-pink-500/30"
+            >
+              <h4 class="font-bold text-pink-300 mb-2">🧪 Menguji Jaringan</h4>
+              <ul class="list-disc list-inside space-y-1 text-xs">
+                <li>
+                  <strong>Test Konektivitas</strong>: Validasi apakah topologi
+                  sudah sesuai instruksi
+                </li>
+                <li>
+                  <strong>Kirim Paket Data</strong>: Simulasi pengiriman data
+                  melalui jaringan
+                </li>
+                <li>Jika ada error, akan muncul quiz troubleshooting</li>
+                <li>
+                  Jawab quiz dengan benar untuk mendapat panduan perbaikan
+                </li>
+              </ul>
+            </div>
+            <div
+              class="bg-slate-800/50 rounded-xl p-4 border border-red-500/30"
+            >
+              <h4 class="font-bold text-red-300 mb-2">
+                🔧 Tips &amp; Troubleshooting
+              </h4>
+              <ul class="list-disc list-inside space-y-1 text-xs">
+                <li>
+                  Gunakan <strong>Undo/Redo</strong> (↶/↷) untuk
+                  membatalkan/mengulangi aksi
+                </li>
+                <li>Perhatikan LOG AKTIVITAS untuk melihat riwayat aksi</li>
+                <li>
+                  Setiap perangkat harus terhubung, tidak boleh ada yang
+                  terisolasi
+                </li>
+                <li>
+                  Ikuti instruksi dengan teliti: jumlah dan jenis perangkat
+                  harus sesuai
+                </li>
+                <li>
+                  Gunakan <strong>Reset Semua</strong> jika ingin memulai dari
+                  awal
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div class="mt-6 flex justify-end">
+            <button
+              id="btn-close-guide-bottom"
+              class="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg font-semibold"
+            >
+              Mengerti
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Toast Container -->
+      <div
+        id="toast-container"
+        class="fixed top-20 right-4 space-y-2 z-40"
+      ></div>
+    </div>
+    <script>
+      // App State
+      const state = {
+        devices: new Map(),
+        connections: [],
+        selectedDevice: null,
+        connectingFrom: null,
+        mode: "select",
+        deviceCounter: { pc: 0, switch: 0, router: 0, server: 0, ap: 0 },
+        isDragging: false,
+        currentInstruction: null,
+        currentQuiz: null,
+        quizAnswered: false,
+        draggedType: null,
+        currentScreen: "intro",
+        sliderIndex: 0,
+        history: [],
+        historyIndex: -1,
+        isPacketAnimating: false,
+        packetIntervalId: null,
+      };
+
+      // Instructions database with dynamic error-based quizzes
+      const instructions = [
+        {
+          id: 1,
+          title: "Jaringan LAN Dasar",
+          description:
+            "Bangun jaringan LAN sederhana yang menghubungkan 2 PC ke sebuah Switch.",
+          requirements: {
+            devices: { pc: 2, switch: 1 },
+            connections: [
+              ["pc", "switch"],
+              ["pc", "switch"],
+            ],
+          },
+          quizzes: {
+            missing_device: {
+              pc: {
+                errorContext:
+                  "Jumlah PC tidak mencukupi untuk membentuk jaringan LAN",
+                question:
+                  "Bagaimana solusi untuk mengatasi kekurangan PC pada jaringan LAN?",
+                options: [
+                  {
+                    text: "Tambahkan PC sesuai kebutuhan dan hubungkan ke port Switch yang tersedia",
+                    correct: true,
+                  },
+                  { text: "Ganti Switch dengan Router", correct: false },
+                  {
+                    text: "Hapus semua perangkat dan mulai dari awal",
+                    correct: false,
+                  },
+                  { text: "Matikan Switch terlebih dahulu", correct: false },
+                  {
+                    text: "Tambahkan Access Point sebagai pengganti PC",
+                    correct: false,
+                  },
+                ],
+              },
+              switch: {
+                errorContext:
+                  "Tidak ada Switch untuk menghubungkan PC dalam jaringan LAN",
+                question:
+                  "Apa solusi jika tidak ada Switch dalam topologi jaringan LAN?",
+                options: [
+                  {
+                    text: "Gunakan kabel crossover untuk menghubungkan PC secara langsung",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Switch sebagai perangkat penghubung antar PC",
+                    correct: true,
+                  },
+                  { text: "Hubungkan PC langsung ke Router", correct: false },
+                  {
+                    text: "Gunakan Access Point sebagai pengganti Switch",
+                    correct: false,
+                  },
+                  { text: "Restart semua PC yang ada", correct: false },
+                ],
+              },
+            },
+            missing_connection: {
+              errorContext:
+                "PC tidak terhubung ke Switch - koneksi kabel tidak lengkap",
+              question:
+                "Bagaimana cara mengatasi PC yang tidak terhubung ke Switch?",
+              options: [
+                { text: "Restart PC yang bermasalah", correct: false },
+                { text: "Ganti Switch dengan yang baru", correct: false },
+                {
+                  text: "Hubungkan kabel UTP dari port NIC PC ke port Switch",
+                  correct: true,
+                },
+                { text: "Install ulang driver jaringan", correct: false },
+                { text: "Matikan firewall pada PC", correct: false },
+              ],
+            },
+            isolated_device: {
+              errorContext:
+                "Ada perangkat yang terisolasi - tidak terhubung ke jaringan manapun",
+              question:
+                "Apa yang harus dilakukan jika ada perangkat yang terisolasi dalam jaringan?",
+              options: [
+                {
+                  text: "Hapus perangkat tersebut dari topologi",
+                  correct: false,
+                },
+                {
+                  text: "Hubungkan perangkat tersebut ke Switch menggunakan kabel yang sesuai",
+                  correct: true,
+                },
+                { text: "Restart perangkat yang terisolasi", correct: false },
+                {
+                  text: "Ganti perangkat dengan tipe yang berbeda",
+                  correct: false,
+                },
+                { text: "Tambahkan Router baru ke jaringan", correct: false },
+              ],
+            },
+          },
+        },
+        {
+          id: 2,
+          title: "Jaringan dengan Server",
+          description:
+            "Bangun jaringan yang menghubungkan 2 PC dan 1 Server melalui Switch, lalu hubungkan ke Router sebagai gateway.",
+          requirements: {
+            devices: { pc: 2, switch: 1, server: 1, router: 1 },
+            connections: [
+              ["pc", "switch"],
+              ["pc", "switch"],
+              ["server", "switch"],
+              ["switch", "router"],
+            ],
+          },
+          quizzes: {
+            missing_device: {
+              pc: {
+                errorContext:
+                  "Jumlah PC client tidak mencukupi untuk mengakses Server",
+                question:
+                  "Bagaimana solusi jika jumlah PC client kurang dari yang dibutuhkan?",
+                options: [
+                  {
+                    text: "Tambahkan PC dan hubungkan ke Switch yang sama dengan Server",
+                    correct: true,
+                  },
+                  {
+                    text: "Gunakan Server sebagai pengganti PC",
+                    correct: false,
+                  },
+                  { text: "Hapus Router dari topologi", correct: false },
+                  { text: "Tambahkan Switch baru", correct: false },
+                  { text: "Ganti Server dengan PC biasa", correct: false },
+                ],
+              },
+              switch: {
+                errorContext:
+                  "Tidak ada Switch untuk menghubungkan PC, Server, dan Router",
+                question:
+                  "Apa solusi jika tidak ada Switch dalam jaringan dengan Server?",
+                options: [
+                  {
+                    text: "Hubungkan semua perangkat langsung ke Router",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Switch sebagai hub penghubung semua perangkat",
+                    correct: true,
+                  },
+                  {
+                    text: "Gunakan Server sebagai pengganti Switch",
+                    correct: false,
+                  },
+                  { text: "Hubungkan PC langsung ke Server", correct: false },
+                  {
+                    text: "Tambahkan Access Point sebagai pengganti",
+                    correct: false,
+                  },
+                ],
+              },
+              server: {
+                errorContext:
+                  "Tidak ada Server dalam jaringan - layanan tidak tersedia",
+                question:
+                  "Bagaimana mengatasi tidak adanya Server dalam topologi?",
+                options: [
+                  {
+                    text: "Gunakan salah satu PC sebagai Server",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Server dan hubungkan ke Switch",
+                    correct: true,
+                  },
+                  {
+                    text: "Tambahkan Router kedua sebagai pengganti",
+                    correct: false,
+                  },
+                  {
+                    text: "Gunakan Access Point sebagai Server",
+                    correct: false,
+                  },
+                  { text: "Hubungkan PC langsung ke internet", correct: false },
+                ],
+              },
+              router: {
+                errorContext:
+                  "Tidak ada Router sebagai gateway - jaringan tidak bisa akses external",
+                question:
+                  "Apa solusi jika Router tidak ada dalam topologi jaringan?",
+                options: [
+                  {
+                    text: "Gunakan Switch sebagai pengganti Router",
+                    correct: false,
+                  },
+                  {
+                    text: "Hubungkan Server langsung ke internet",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Router dan hubungkan ke Switch sebagai gateway",
+                    correct: true,
+                  },
+                  {
+                    text: "Tambahkan Access Point untuk koneksi internet",
+                    correct: false,
+                  },
+                  {
+                    text: "Konfigurasi IP public pada setiap PC",
+                    correct: false,
+                  },
+                ],
+              },
+            },
+            missing_connection: {
+              errorContext:
+                "Koneksi antar perangkat tidak lengkap - ada link yang terputus",
+              question:
+                "Bagaimana mengatasi koneksi yang tidak lengkap dalam jaringan?",
+              options: [
+                { text: "Restart semua perangkat", correct: false },
+                {
+                  text: "Periksa dan tambahkan kabel penghubung yang kurang antar perangkat",
+                  correct: true,
+                },
+                { text: "Ganti semua kabel dengan yang baru", correct: false },
+                {
+                  text: "Hapus perangkat yang tidak terhubung",
+                  correct: false,
+                },
+                { text: "Reset konfigurasi Switch", correct: false },
+              ],
+            },
+            isolated_device: {
+              errorContext:
+                "Perangkat terisolasi - tidak dapat berkomunikasi dengan jaringan",
+              question:
+                "Apa langkah yang tepat untuk perangkat yang terisolasi?",
+              options: [
+                { text: "Matikan perangkat tersebut", correct: false },
+                { text: "Ganti dengan perangkat baru", correct: false },
+                {
+                  text: "Hubungkan perangkat ke Switch menggunakan kabel UTP",
+                  correct: true,
+                },
+                { text: "Konfigurasi ulang IP Address", correct: false },
+                {
+                  text: "Tambahkan Switch baru khusus untuk perangkat tersebut",
+                  correct: false,
+                },
+              ],
+            },
+          },
+        },
+        {
+          id: 3,
+          title: "Jaringan Wireless",
+          description:
+            "Bangun jaringan yang menghubungkan Access Point ke Switch, dengan 1 PC kabel dan Router sebagai gateway internet.",
+          requirements: {
+            devices: { pc: 1, switch: 1, ap: 1, router: 1 },
+            connections: [
+              ["pc", "switch"],
+              ["ap", "switch"],
+              ["switch", "router"],
+            ],
+          },
+          quizzes: {
+            missing_device: {
+              pc: {
+                errorContext:
+                  "Tidak ada PC untuk administrasi dan monitoring jaringan wireless",
+                question:
+                  "Bagaimana solusi jika tidak ada PC dalam jaringan wireless?",
+                options: [
+                  {
+                    text: "Gunakan smartphone untuk konfigurasi",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan PC dan hubungkan ke Switch untuk administrasi",
+                    correct: true,
+                  },
+                  { text: "Konfigurasi Access Point tanpa PC", correct: false },
+                  { text: "Hubungkan laptop via WiFi saja", correct: false },
+                  {
+                    text: "Gunakan Router sebagai pengganti PC",
+                    correct: false,
+                  },
+                ],
+              },
+              switch: {
+                errorContext:
+                  "Tidak ada Switch untuk menghubungkan Access Point, PC, dan Router",
+                question:
+                  "Apa solusi jika Switch tidak ada dalam jaringan wireless?",
+                options: [
+                  {
+                    text: "Hubungkan Access Point langsung ke Router",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Switch sebagai penghubung semua perangkat kabel",
+                    correct: true,
+                  },
+                  {
+                    text: "Gunakan koneksi wireless untuk semua perangkat",
+                    correct: false,
+                  },
+                  { text: "Ganti Access Point dengan Switch", correct: false },
+                  {
+                    text: "Hubungkan PC langsung ke Access Point",
+                    correct: false,
+                  },
+                ],
+              },
+              ap: {
+                errorContext:
+                  "Tidak ada Access Point - jaringan wireless tidak tersedia",
+                question:
+                  "Bagaimana mengatasi tidak adanya Access Point dalam topologi?",
+                options: [
+                  { text: "Gunakan kabel untuk semua koneksi", correct: false },
+                  { text: "Aktifkan WiFi pada Router", correct: false },
+                  {
+                    text: "Tambahkan Access Point dan hubungkan ke Switch",
+                    correct: true,
+                  },
+                  { text: "Gunakan USB WiFi adapter pada PC", correct: false },
+                  {
+                    text: "Ganti Switch dengan wireless Switch",
+                    correct: false,
+                  },
+                ],
+              },
+              router: {
+                errorContext:
+                  "Tidak ada Router - jaringan tidak memiliki gateway ke internet",
+                question:
+                  "Apa solusi jika tidak ada Router dalam jaringan wireless?",
+                options: [
+                  {
+                    text: "Gunakan Access Point sebagai Router",
+                    correct: false,
+                  },
+                  {
+                    text: "Hubungkan Switch langsung ke modem",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Router dan hubungkan ke Switch sebagai gateway",
+                    correct: true,
+                  },
+                  {
+                    text: "Konfigurasi IP static pada semua perangkat",
+                    correct: false,
+                  },
+                  { text: "Gunakan PC sebagai gateway", correct: false },
+                ],
+              },
+            },
+            missing_connection: {
+              errorContext:
+                "Koneksi kabel tidak lengkap - perangkat tidak terhubung dengan benar",
+              question:
+                "Bagaimana mengatasi koneksi yang tidak lengkap pada jaringan wireless?",
+              options: [
+                {
+                  text: "Gunakan koneksi wireless untuk semua perangkat",
+                  correct: false,
+                },
+                {
+                  text: "Periksa dan pasang kabel UTP yang kurang antar perangkat",
+                  correct: true,
+                },
+                { text: "Restart Access Point", correct: false },
+                { text: "Reset konfigurasi Router", correct: false },
+                {
+                  text: "Ganti semua kabel dengan fiber optic",
+                  correct: false,
+                },
+              ],
+            },
+            isolated_device: {
+              errorContext: "Ada perangkat yang terisolasi dari jaringan utama",
+              question:
+                "Apa yang harus dilakukan untuk perangkat yang terisolasi?",
+              options: [
+                {
+                  text: "Konfigurasi ulang SSID pada Access Point",
+                  correct: false,
+                },
+                {
+                  text: "Hubungkan perangkat tersebut ke Switch dengan kabel",
+                  correct: true,
+                },
+                { text: "Restart semua perangkat jaringan", correct: false },
+                { text: "Hapus dan tambahkan ulang perangkat", correct: false },
+                { text: "Ubah channel WiFi pada Access Point", correct: false },
+              ],
+            },
+          },
+        },
+        {
+          id: 4,
+          title: "Jaringan Multi-PC",
+          description:
+            "Bangun jaringan kantor kecil dengan 3 PC yang terhubung ke Switch dan dapat mengakses internet melalui Router.",
+          requirements: {
+            devices: { pc: 3, switch: 1, router: 1 },
+            connections: [
+              ["pc", "switch"],
+              ["pc", "switch"],
+              ["pc", "switch"],
+              ["switch", "router"],
+            ],
+          },
+          quizzes: {
+            missing_device: {
+              pc: {
+                errorContext:
+                  "Jumlah PC kurang dari 3 - jaringan kantor tidak lengkap",
+                question:
+                  "Bagaimana solusi jika jumlah PC kurang dari yang dibutuhkan?",
+                options: [
+                  {
+                    text: "Gunakan virtual machine untuk menambah PC",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan PC fisik dan hubungkan ke port Switch yang tersedia",
+                    correct: true,
+                  },
+                  { text: "Kurangi requirement jaringan", correct: false },
+                  { text: "Gunakan laptop sebagai pengganti", correct: false },
+                  {
+                    text: "Bagikan satu PC untuk beberapa user",
+                    correct: false,
+                  },
+                ],
+              },
+              switch: {
+                errorContext:
+                  "Tidak ada Switch - PC tidak dapat saling terhubung",
+                question:
+                  "Apa solusi jika tidak ada Switch dalam jaringan Multi-PC?",
+                options: [
+                  { text: "Hubungkan semua PC ke Router", correct: false },
+                  { text: "Gunakan hub sebagai pengganti", correct: false },
+                  {
+                    text: "Tambahkan Switch untuk menghubungkan semua PC",
+                    correct: true,
+                  },
+                  { text: "Gunakan kabel crossover antar PC", correct: false },
+                  { text: "Buat jaringan ad-hoc wireless", correct: false },
+                ],
+              },
+              router: {
+                errorContext:
+                  "Tidak ada Router - jaringan tidak dapat akses internet",
+                question:
+                  "Bagaimana mengatasi tidak adanya Router dalam jaringan kantor?",
+                options: [
+                  { text: "Gunakan modem langsung ke Switch", correct: false },
+                  {
+                    text: "Konfigurasi salah satu PC sebagai gateway",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Router dan hubungkan ke Switch untuk akses internet",
+                    correct: true,
+                  },
+                  { text: "Gunakan koneksi mobile hotspot", correct: false },
+                  {
+                    text: "Pasang Access Point dengan fitur routing",
+                    correct: false,
+                  },
+                ],
+              },
+            },
+            missing_connection: {
+              errorContext:
+                "Ada PC yang tidak terhubung ke Switch - komunikasi terputus",
+              question:
+                "Bagaimana mengatasi PC yang tidak terhubung ke Switch?",
+              options: [
+                { text: "Restart PC yang bermasalah", correct: false },
+                {
+                  text: "Pasang kabel UTP dari NIC PC ke port Switch",
+                  correct: true,
+                },
+                { text: "Konfigurasi ulang IP Address PC", correct: false },
+                { text: "Ganti port Switch yang digunakan", correct: false },
+                { text: "Update driver network adapter", correct: false },
+              ],
+            },
+            isolated_device: {
+              errorContext:
+                "Perangkat terisolasi - tidak terhubung ke jaringan kantor",
+              question:
+                "Apa langkah yang tepat untuk perangkat yang terisolasi?",
+              options: [
+                { text: "Konfigurasi DHCP pada Router", correct: false },
+                {
+                  text: "Hubungkan perangkat ke Switch dengan kabel yang sesuai",
+                  correct: true,
+                },
+                { text: "Restart Switch dan Router", correct: false },
+                { text: "Periksa pengaturan firewall", correct: false },
+                { text: "Ganti NIC pada perangkat", correct: false },
+              ],
+            },
+          },
+        },
+        {
+          id: 5,
+          title: "Jaringan Server Farm Sederhana",
+          description:
+            "Bangun jaringan dengan 2 Server yang terhubung ke Switch, dengan 1 PC admin dan Router untuk koneksi external.",
+          requirements: {
+            devices: { pc: 1, switch: 1, server: 2, router: 1 },
+            connections: [
+              ["pc", "switch"],
+              ["server", "switch"],
+              ["server", "switch"],
+              ["switch", "router"],
+            ],
+          },
+          quizzes: {
+            missing_device: {
+              pc: {
+                errorContext: "Tidak ada PC Admin untuk mengelola Server Farm",
+                question:
+                  "Bagaimana solusi jika tidak ada PC Admin dalam Server Farm?",
+                options: [
+                  {
+                    text: "Kelola Server melalui remote dari luar jaringan",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan PC Admin dan hubungkan ke Switch",
+                    correct: true,
+                  },
+                  {
+                    text: "Gunakan console langsung di Server",
+                    correct: false,
+                  },
+                  { text: "Akses Server melalui smartphone", correct: false },
+                  {
+                    text: "Gunakan salah satu Server sebagai workstation",
+                    correct: false,
+                  },
+                ],
+              },
+              switch: {
+                errorContext: "Tidak ada Switch - Server tidak dapat diakses",
+                question: "Apa solusi jika tidak ada Switch dalam Server Farm?",
+                options: [
+                  {
+                    text: "Hubungkan Server langsung ke Router",
+                    correct: false,
+                  },
+                  { text: "Gunakan hub sebagai alternatif", correct: false },
+                  {
+                    text: "Tambahkan Switch managed untuk menghubungkan semua perangkat",
+                    correct: true,
+                  },
+                  { text: "Gunakan koneksi point-to-point", correct: false },
+                  {
+                    text: "Virtualkan semua Server dalam satu mesin",
+                    correct: false,
+                  },
+                ],
+              },
+              server: {
+                errorContext:
+                  "Jumlah Server kurang - kapasitas layanan tidak mencukupi",
+                question:
+                  "Bagaimana mengatasi kekurangan Server dalam topologi?",
+                options: [
+                  {
+                    text: "Tingkatkan spesifikasi Server yang ada",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Server dan hubungkan ke Switch",
+                    correct: true,
+                  },
+                  {
+                    text: "Gunakan cloud server sebagai pengganti",
+                    correct: false,
+                  },
+                  {
+                    text: "Virtualkan beberapa Server dalam satu hardware",
+                    correct: false,
+                  },
+                  { text: "Kurangi layanan yang disediakan", correct: false },
+                ],
+              },
+              router: {
+                errorContext:
+                  "Tidak ada Router - Server tidak dapat diakses dari external",
+                question: "Apa solusi jika tidak ada Router dalam Server Farm?",
+                options: [
+                  {
+                    text: "Gunakan firewall sebagai pengganti Router",
+                    correct: false,
+                  },
+                  {
+                    text: "Konfigurasi NAT pada salah satu Server",
+                    correct: false,
+                  },
+                  {
+                    text: "Tambahkan Router dan hubungkan ke Switch untuk akses external",
+                    correct: true,
+                  },
+                  { text: "Gunakan VPN untuk akses Server", correct: false },
+                  { text: "Pasang modem langsung ke Switch", correct: false },
+                ],
+              },
+            },
+            missing_connection: {
+              errorContext:
+                "Koneksi tidak lengkap - Server atau PC tidak terhubung dengan benar",
+              question:
+                "Bagaimana mengatasi koneksi yang tidak lengkap pada Server Farm?",
+              options: [
+                { text: "Restart semua Server", correct: false },
+                {
+                  text: "Periksa dan pasang kabel yang kurang antar perangkat ke Switch",
+                  correct: true,
+                },
+                {
+                  text: "Ganti semua kabel dengan kategori yang lebih tinggi",
+                  correct: false,
+                },
+                {
+                  text: "Konfigurasi ulang IP pada semua perangkat",
+                  correct: false,
+                },
+                { text: "Reset Switch ke factory default", correct: false },
+              ],
+            },
+            isolated_device: {
+              errorContext:
+                "Ada perangkat yang terisolasi dari jaringan Server Farm",
+              question:
+                "Apa yang harus dilakukan untuk perangkat yang terisolasi?",
+              options: [
+                {
+                  text: "Konfigurasi VLAN untuk perangkat tersebut",
+                  correct: false,
+                },
+                {
+                  text: "Hubungkan perangkat ke Switch menggunakan kabel UTP",
+                  correct: true,
+                },
+                {
+                  text: "Periksa konfigurasi firewall pada Server",
+                  correct: false,
+                },
+                { text: "Restart perangkat yang terisolasi", correct: false },
+                {
+                  text: "Tambahkan Switch baru khusus untuk perangkat",
+                  correct: false,
+                },
+              ],
+            },
+          },
+        },
+      ];
+
+      // Current error state for dynamic quiz
+      var currentError = null;
+
+      // Device templates
+      const deviceTemplates = {
+        pc: {
+          name: "PC",
+          color: "#38bdf8",
+          icon: '<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+          ports: 1,
+        },
+        switch: {
+          name: "Switch",
+          color: "#a855f7",
+          icon: '<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="8" width="20" height="8" rx="2"/><circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="10" cy="12" r="1" fill="currentColor"/><circle cx="14" cy="12" r="1" fill="currentColor"/><circle cx="18" cy="12" r="1" fill="currentColor"/></svg>',
+          ports: 8,
+        },
+        router: {
+          name: "Router",
+          color: "#f59e0b",
+          icon: '<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 12h2M10 12h2M14 12h2"/><circle cx="19" cy="9" r="1" fill="currentColor"/></svg>',
+          ports: 4,
+        },
+        server: {
+          name: "Server",
+          color: "#22c55e",
+          icon: '<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="6" rx="1"/><rect x="4" y="10" width="16" height="6" rx="1"/><rect x="4" y="18" width="16" height="4" rx="1"/><circle cx="8" cy="5" r="1" fill="currentColor"/><circle cx="8" cy="13" r="1" fill="currentColor"/></svg>',
+          ports: 2,
+        },
+        ap: {
+          name: "Access Point",
+          color: "#ec4899",
+          icon: '<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>',
+          ports: 1,
+        },
+      };
+
+      // DOM Elements
+      const elements = {
+        introScreen: document.getElementById("intro-screen"),
+        bumperScreen: document.getElementById("bumper-screen"),
+        gameScreen: document.getElementById("game-screen"),
+        sliderWrapper: document.getElementById("slider-wrapper"),
+        canvas: document.getElementById("canvas-area"),
+        devicesContainer: document.getElementById("devices-container"),
+        connectionsGroup: document.getElementById("connections-group"),
+        packetsContainer: document.getElementById("packets-container"),
+        emptyState: document.getElementById("empty-state"),
+        toolbox: document.getElementById("toolbox"),
+        instructionBanner: document.getElementById("instruction-banner"),
+        instructionText: document.getElementById("instruction-text"),
+        instructionRequirements: document.getElementById(
+          "instruction-requirements",
+        ),
+        solutionBox: document.getElementById("solution-box"),
+        solutionIcon: document.getElementById("solution-icon"),
+        solutionTitle: document.getElementById("solution-title"),
+        solutionContent: document.getElementById("solution-content"),
+        activityLog: document.getElementById("activity-log"),
+        quizModal: document.getElementById("quiz-modal"),
+        quizErrorContext: document.getElementById("quiz-error-context"),
+        quizQuestion: document.getElementById("quiz-question"),
+        quizOptions: document.getElementById("quiz-options"),
+        toastContainer: document.getElementById("toast-container"),
+        modeSelect: document.getElementById("mode-select"),
+        modeConnect: document.getElementById("mode-connect"),
+        modeDelete: document.getElementById("mode-delete"),
+      };
+
+      // Screen Navigation Functions
+      function showIntroScreen() {
+        elements.introScreen.classList.remove("hidden");
+        elements.bumperScreen.classList.add("hidden");
+        elements.gameScreen.classList.add("hidden");
+        state.currentScreen = "intro";
+        initSliderHandle();
+      }
+
+      function showBumperScreen() {
+        elements.introScreen.classList.add("hidden");
+        elements.bumperScreen.classList.remove("hidden");
+        elements.gameScreen.classList.add("hidden");
+        state.currentScreen = "bumper";
+      }
+
+      function showGameScreen() {
+        elements.introScreen.classList.add("hidden");
+        elements.bumperScreen.classList.add("hidden");
+        elements.gameScreen.classList.remove("hidden");
+        state.currentScreen = "game";
+      }
+
+      // Slider Handle Functions
+      function initSliderHandle() {
+        var sliderContainer = document.getElementById("image-slider-container");
+        var sliderHandle = document.getElementById("slider-handle");
+        var sliderBefore = document.getElementById("slider-before");
+        var labelBefore = document.getElementById("label-before");
+        var labelAfter = document.getElementById("label-after");
+
+        if (!sliderContainer || !sliderHandle) return;
+
+        var isDragging = false;
+        var currentPercentage = 50;
+
+        function updateSlider(clientX) {
+          var rect = sliderContainer.getBoundingClientRect();
+          var x = clientX - rect.left;
+          var percentage = (x / rect.width) * 100;
+          percentage = Math.max(0, Math.min(100, percentage));
+
+          currentPercentage = percentage;
+          sliderHandle.style.left = percentage + "%";
+          sliderBefore.style.clipPath =
+            "inset(0 " + (100 - percentage) + "% 0 0)";
+
+          // Update label visibility
+          if (percentage < 15) {
+            labelBefore.style.opacity = "0";
+          } else {
+            labelBefore.style.opacity = "1";
+          }
+
+          if (percentage > 85) {
+            labelAfter.style.opacity = "0";
+          } else {
+            labelAfter.style.opacity = "1";
+          }
+        }
+
+        function handleStart(e) {
+          isDragging = true;
+          e.preventDefault();
+          e.stopPropagation();
+        }
+
+        function handleMove(e) {
+          if (!isDragging) return;
+          e.preventDefault();
+          var clientX = e.type.includes("touch")
+            ? e.touches[0].clientX
+            : e.clientX;
+          updateSlider(clientX);
+        }
+
+        function handleEnd() {
+          isDragging = false;
+        }
+
+        // Mouse events for handle
+        sliderHandle.addEventListener("mousedown", handleStart);
+
+        // Touch events for handle
+        sliderHandle.addEventListener("touchstart", handleStart, {
+          passive: false,
+        });
+
+        // Click anywhere on container to move handle
+        sliderContainer.addEventListener("mousedown", function (e) {
+          if (e.target === sliderHandle || sliderHandle.contains(e.target))
+            return;
+          updateSlider(e.clientX);
+          isDragging = true;
+        });
+
+        sliderContainer.addEventListener(
+          "touchstart",
+          function (e) {
+            if (e.target === sliderHandle || sliderHandle.contains(e.target))
+              return;
+            updateSlider(e.touches[0].clientX);
+            isDragging = true;
+          },
+          { passive: false },
+        );
+
+        // Global move events
+        document.addEventListener("mousemove", function (e) {
+          if (!isDragging) return;
+          e.preventDefault();
+          updateSlider(e.clientX);
+        });
+
+        document.addEventListener(
+          "touchmove",
+          function (e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            var clientX = e.touches[0].clientX;
+            updateSlider(clientX);
+          },
+          { passive: false },
+        );
+
+        // Global end events
+        document.addEventListener("mouseup", handleEnd);
+        document.addEventListener("touchend", handleEnd);
+
+        // Initialize at 50%
+        setTimeout(function () {
+          var rect = sliderContainer.getBoundingClientRect();
+          updateSlider(rect.left + rect.width / 2);
+        }, 100);
+      }
+
+      // Navigation button handlers
+      document
+        .getElementById("btn-continue-intro")
+        .addEventListener("click", function () {
+          showBumperScreen();
+        });
+
+      document
+        .getElementById("btn-back-to-intro")
+        .addEventListener("click", function () {
+          showIntroScreen();
+        });
+
+      document
+        .getElementById("btn-back-simulator")
+        .addEventListener("click", function () {
+          showBumperScreen();
+        });
+
+      document
+        .getElementById("btn-show-guide")
+        .addEventListener("click", function () {
+          showGameScreen();
+          document.getElementById("guide-modal").classList.remove("hidden");
+        });
+
+      document
+        .getElementById("btn-close-guide")
+        .addEventListener("click", function () {
+          document.getElementById("guide-modal").classList.add("hidden");
+        });
+
+      document
+        .getElementById("btn-close-guide-bottom")
+        .addEventListener("click", function () {
+          document.getElementById("guide-modal").classList.add("hidden");
+        });
+
+      document
+        .getElementById("btn-start-game")
+        .addEventListener("click", function () {
+          showGameScreen();
+          addLog("✓ Sistem simulasi jaringan siap", "success");
+          addLog('Klik "Instruksi Baru" untuk memulai', "info");
+        });
+
+      // Logging
+      function addLog(message, type = "info") {
+        const entry = document.createElement("div");
+        const time = new Date().toLocaleTimeString("id-ID");
+        const colors = {
+          info: "text-cyan-400",
+          success: "text-emerald-400",
+          error: "text-red-400",
+          warning: "text-amber-400",
+        };
+        entry.innerHTML =
+          '<span class="text-slate-600">[' +
+          time +
+          ']</span> <span class="' +
+          colors[type] +
+          '">' +
+          message +
+          "</span>";
+        elements.activityLog.insertBefore(
+          entry,
+          elements.activityLog.firstChild,
+        );
+        while (elements.activityLog.children.length > 100) {
+          elements.activityLog.removeChild(elements.activityLog.lastChild);
+        }
+      }
+
+      // Toast notifications
+      function showToast(message, type = "info") {
+        const toast = document.createElement("div");
+        const colors = {
+          info: "bg-cyan-600",
+          success: "bg-emerald-600",
+          error: "bg-red-600",
+          warning: "bg-amber-600",
+        };
+        toast.className =
+          "toast px-4 py-2 rounded-lg " +
+          colors[type] +
+          " text-white text-sm shadow-lg max-w-xs";
+        toast.textContent = message;
+        elements.toastContainer.appendChild(toast);
+        setTimeout(function () {
+          toast.remove();
+        }, 3000);
+      }
+
+      // Generate new instruction
+      function generateInstruction() {
+        clearCanvas();
+        hideSolution();
+        state.quizAnswered = false;
+
+        var newInstruction;
+        do {
+          newInstruction =
+            instructions[Math.floor(Math.random() * instructions.length)];
+        } while (
+          state.currentInstruction &&
+          newInstruction.id === state.currentInstruction.id &&
+          instructions.length > 1
+        );
+
+        state.currentInstruction = newInstruction;
+
+        elements.instructionText.textContent = newInstruction.description;
+
+        var reqHtml = "";
+        for (var type in newInstruction.requirements.devices) {
+          var count = newInstruction.requirements.devices[type];
+          reqHtml +=
+            '<span class="inline-block px-2 py-1 bg-slate-800 rounded mr-2 mb-1">' +
+            count +
+            "x " +
+            deviceTemplates[type].name +
+            "</span>";
+        }
+        elements.instructionRequirements.innerHTML =
+          '<div class="space-y-2"><strong>Perangkat yang dibutuhkan:</strong><br>' +
+          reqHtml +
+          "</div>";
+
+        elements.instructionBanner.classList.remove("hidden");
+
+        addLog("📋 Instruksi baru: " + newInstruction.title, "info");
+        showToast(
+          "Instruksi baru dimuat! Sekarang Anda bisa drag perangkat.",
+          "info",
+        );
+      }
+
+      function hideInstruction() {
+        elements.instructionBanner.classList.add("hidden");
+      }
+
+      function hideSolution() {
+        elements.solutionBox.classList.add("hidden");
+      }
+
+      function showSolution(isCorrect, solutionText) {
+        if (isCorrect) {
+          elements.solutionBox.className =
+            "mx-3 mt-3 p-3 md:p-4 rounded-xl solution-box-correct shrink-0";
+          elements.solutionIcon.textContent = "✅";
+          elements.solutionTitle.className =
+            "text-base md:text-lg font-bold mb-2 text-emerald-400";
+          elements.solutionTitle.textContent = "🎉 JAWABAN BENAR!";
+
+          // Create formatted content with better styling
+          var formattedContent =
+            '<div class="bg-emerald-900/30 rounded-lg p-3 mb-3 border border-emerald-500/30">';
+          formattedContent +=
+            '<p class="text-emerald-300 text-sm font-semibold">Selamat! Anda menjawab dengan benar.</p>';
+          formattedContent +=
+            '<p class="text-emerald-200/80 text-xs mt-1">Ikuti panduan di bawah untuk memperbaiki jaringan Anda.</p>';
+          formattedContent += "</div>";
+          formattedContent +=
+            '<div class="text-emerald-100 text-xs md:text-sm whitespace-pre-line leading-relaxed">' +
+            solutionText +
+            "</div>";
+
+          elements.solutionContent.innerHTML = formattedContent;
+        } else {
+          elements.solutionBox.className =
+            "mx-3 mt-3 p-3 md:p-4 rounded-xl solution-box-wrong shrink-0";
+          elements.solutionIcon.textContent = "❌";
+          elements.solutionTitle.className =
+            "text-base md:text-lg font-bold mb-1 text-red-400";
+          elements.solutionTitle.textContent = "Jawaban Salah!";
+          elements.solutionContent.innerHTML =
+            '<p class="text-red-100">Semua akan di-reset. Silakan coba lagi dengan instruksi baru.</p>';
+        }
+
+        elements.solutionBox.classList.remove("hidden");
+
+        // Scroll to solution box
+        elements.solutionBox.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        elements.modeSelect.className =
+          "flex-1 px-2 py-1.5 text-[10px] rounded " +
+          (mode === "select"
+            ? "bg-cyan-600 text-white"
+            : "bg-slate-700 text-slate-300 hover:bg-slate-600");
+        elements.modeConnect.className =
+          "flex-1 px-2 py-1.5 text-[10px] rounded " +
+          (mode === "connect"
+            ? "bg-emerald-600 text-white"
+            : "bg-slate-700 text-slate-300 hover:bg-slate-600");
+        elements.modeDelete.className =
+          "flex-1 px-2 py-1.5 text-[10px] rounded " +
+          (mode === "delete"
+            ? "bg-red-600 text-white"
+            : "bg-slate-700 text-slate-300 hover:bg-slate-600");
+
+        if (mode !== "connect") {
+          state.connectingFrom = null;
+          updateDeviceStyles();
+        }
+      }
+
+      function createDevice(type, x, y) {
+        var template = deviceTemplates[type];
+        state.deviceCounter[type]++;
+        var id = type + "-" + state.deviceCounter[type];
+
+        var device = {
+          id: id,
+          type: type,
+          name: template.name + "-" + state.deviceCounter[type],
+          x: x,
+          y: y,
+          status: "online",
+          ports: template.ports,
+          usedPorts: 0,
+        };
+
+        state.devices.set(id, device);
+        renderDevice(device);
+        updateEmptyState();
+        addLog("➕ Ditambahkan: " + device.name, "success");
+        saveHistory();
+        return device;
+      }
+
+      function renderDevice(device) {
+        var template = deviceTemplates[device.type];
+
+        var el = document.createElement("div");
+        el.id = "device-" + device.id;
+        el.className = "canvas-device absolute";
+        el.style.left = device.x + "px";
+        el.style.top = device.y + "px";
+        el.style.transform = "translate(-50%, -50%)";
+        el.setAttribute("data-device-id", device.id);
+
+        el.innerHTML =
+          '<div class="relative p-3 rounded-xl bg-slate-800/90 border-2 transition-all" style="border-color: ' +
+          template.color +
+          '"><div class="absolute -top-1 -right-1"><span class="status-led online" id="led-' +
+          device.id +
+          '"></span></div><div class="text-center" style="color: ' +
+          template.color +
+          '">' +
+          template.icon +
+          '</div><p class="text-xs text-center mt-1 text-white font-semibold truncate max-w-[80px]">' +
+          device.name +
+          "</p></div>";
+
+        elements.devicesContainer.appendChild(el);
+      }
+
+      // Mouse/Touch event handlers for canvas devices
+      elements.devicesContainer.addEventListener("mousedown", function (e) {
+        var deviceEl = e.target.closest(".canvas-device");
+        if (!deviceEl) return;
+
+        var deviceId = deviceEl.getAttribute("data-device-id");
+        if (!deviceId) return;
+
+        if (state.mode === "select") {
+          handleDeviceMouseDown(e, deviceId, deviceEl);
+        } else if (state.mode === "connect") {
+          handleConnect(deviceId);
+        } else if (state.mode === "delete") {
+          deleteDevice(deviceId);
+        }
+      });
+
+      function handleDeviceMouseDown(e, deviceId, el) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        var device = state.devices.get(deviceId);
+        if (!device) return;
+
+        state.isDragging = true;
+        state.selectedDevice = deviceId;
+
+        el.classList.add("selected");
+        el.style.zIndex = "100";
+
+        var canvasRect = elements.devicesContainer.getBoundingClientRect();
+
+        function onMouseMove(ev) {
+          if (!state.isDragging) return;
+          ev.preventDefault();
+
+          var newX = ev.clientX - canvasRect.left;
+          var newY = ev.clientY - canvasRect.top;
+
+          newX = Math.max(50, Math.min(canvasRect.width - 50, newX));
+          newY = Math.max(50, Math.min(canvasRect.height - 50, newY));
+
+          device.x = newX;
+          device.y = newY;
+          el.style.left = newX + "px";
+          el.style.top = newY + "px";
+
+          renderConnections();
+        }
+
+        function onMouseUp() {
+          state.isDragging = false;
+          el.style.zIndex = "";
+          document.removeEventListener("mousemove", onMouseMove);
+          document.removeEventListener("mouseup", onMouseUp);
+          saveHistory();
+        }
+
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+      }
+
+      // Touch support for moving devices on canvas
+      elements.devicesContainer.addEventListener("touchstart", function (e) {
+        var deviceEl = e.target.closest(".canvas-device");
+        if (!deviceEl) return;
+
+        var deviceId = deviceEl.getAttribute("data-device-id");
+        if (!deviceId) return;
+
+        if (state.mode === "select") {
+          handleDeviceTouchStart(e, deviceId, deviceEl);
+        } else if (state.mode === "connect") {
+          handleConnect(deviceId);
+        } else if (state.mode === "delete") {
+          deleteDevice(deviceId);
+        }
+      });
+
+      function handleDeviceTouchStart(e, deviceId, el) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        var device = state.devices.get(deviceId);
+        if (!device) return;
+
+        state.isDragging = true;
+        state.selectedDevice = deviceId;
+
+        el.classList.add("selected");
+        el.style.zIndex = "100";
+
+        var canvasRect = elements.devicesContainer.getBoundingClientRect();
+
+        function onTouchMove(ev) {
+          if (!state.isDragging || !ev.touches[0]) return;
+          ev.preventDefault();
+
+          var touch = ev.touches[0];
+          var newX = touch.clientX - canvasRect.left;
+          var newY = touch.clientY - canvasRect.top;
+
+          newX = Math.max(50, Math.min(canvasRect.width - 50, newX));
+          newY = Math.max(50, Math.min(canvasRect.height - 50, newY));
+
+          device.x = newX;
+          device.y = newY;
+          el.style.left = newX + "px";
+          el.style.top = newY + "px";
+
+          renderConnections();
+        }
+
+        function onTouchEnd() {
+          state.isDragging = false;
+          el.style.zIndex = "";
+          document.removeEventListener("touchmove", onTouchMove);
+          document.removeEventListener("touchend", onTouchEnd);
+          saveHistory();
+        }
+
+        document.addEventListener("touchmove", onTouchMove, { passive: false });
+        document.addEventListener("touchend", onTouchEnd);
+      }
+
+      function selectDevice(deviceId) {
+        state.selectedDevice = deviceId;
+        updateDeviceStyles();
+        var el = document.getElementById("device-" + deviceId);
+        if (el) el.classList.add("selected");
+      }
+
+      function handleConnect(deviceId) {
+        var device = state.devices.get(deviceId);
+        if (!device) return;
+
+        if (!state.connectingFrom) {
+          state.connectingFrom = deviceId;
+          var el = document.getElementById("device-" + deviceId);
+          if (el) el.classList.add("connecting");
+          addLog("🔗 Menghubungkan dari: " + device.name + "...", "info");
+          showToast("Pilih perangkat tujuan", "info");
+        } else if (state.connectingFrom === deviceId) {
+          state.connectingFrom = null;
+          updateDeviceStyles();
+        } else {
+          createConnection(state.connectingFrom, deviceId);
+          state.connectingFrom = null;
+          updateDeviceStyles();
+        }
+      }
+
+      function createConnection(fromId, toId) {
+        var from = state.devices.get(fromId);
+        var to = state.devices.get(toId);
+        if (!from || !to) return;
+
+        var exists = state.connections.some(function (c) {
+          return (
+            (c.from === fromId && c.to === toId) ||
+            (c.from === toId && c.to === fromId)
+          );
+        });
+
+        if (exists) {
+          showToast("Koneksi sudah ada!", "warning");
+          return;
+        }
+
+        if (from.usedPorts >= from.ports) {
+          showToast(from.name + " tidak memiliki port tersedia!", "error");
+          return;
+        }
+        if (to.usedPorts >= to.ports) {
+          showToast(to.name + " tidak memiliki port tersedia!", "error");
+          return;
+        }
+
+        var connection = {
+          id: "conn-" + fromId + "-" + toId,
+          from: fromId,
+          to: toId,
+          status: "ok",
+        };
+
+        state.connections.push(connection);
+        from.usedPorts++;
+        to.usedPorts++;
+
+        renderConnections();
+        addLog("✓ Terhubung: " + from.name + " ↔ " + to.name, "success");
+        saveHistory();
+      }
+
+      // History management for undo/redo
+      function saveHistory() {
+        // Remove any future history after current index
+        state.history = state.history.slice(0, state.historyIndex + 1);
+
+        // Clone current state
+        var snapshot = {
+          devices: new Map(state.devices),
+          connections: JSON.parse(JSON.stringify(state.connections)),
+          deviceCounter: Object.assign({}, state.deviceCounter),
+        };
+
+        state.history.push(snapshot);
+        state.historyIndex++;
+
+        // Limit history to 50 states
+        if (state.history.length > 50) {
+          state.history.shift();
+          state.historyIndex--;
+        }
+
+        updateUndoRedoButtons();
+      }
+
+      function undo() {
+        if (state.historyIndex <= 0) return;
+
+        state.historyIndex--;
+        restoreHistory(state.history[state.historyIndex]);
+        addLog("↶ Undo", "info");
+      }
+
+      function redo() {
+        if (state.historyIndex >= state.history.length - 1) return;
+
+        state.historyIndex++;
+        restoreHistory(state.history[state.historyIndex]);
+        addLog("↷ Redo", "info");
+      }
+
+      function restoreHistory(snapshot) {
+        // Restore devices
+        state.devices = new Map(snapshot.devices);
+        state.connections = JSON.parse(JSON.stringify(snapshot.connections));
+        state.deviceCounter = Object.assign({}, snapshot.deviceCounter);
+
+        // Re-render everything
+        elements.devicesContainer.innerHTML = "";
+        state.devices.forEach(function (device) {
+          renderDevice(device);
+        });
+        renderConnections();
+        updateEmptyState();
+        updateUndoRedoButtons();
+      }
+
+      function updateUndoRedoButtons() {
+        var btnUndo = document.getElementById("btn-undo");
+        var btnRedo = document.getElementById("btn-redo");
+
+        btnUndo.disabled = state.historyIndex <= 0;
+        btnRedo.disabled = state.historyIndex >= state.history.length - 1;
+      }
+
+      function renderConnections() {
+        elements.connectionsGroup.innerHTML = "";
+
+        state.connections.forEach(function (conn) {
+          var from = state.devices.get(conn.from);
+          var to = state.devices.get(conn.to);
+
+          if (!from || !to) return;
+
+          var line = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "line",
+          );
+          line.setAttribute("x1", from.x);
+          line.setAttribute("y1", from.y);
+          line.setAttribute("x2", to.x);
+          line.setAttribute("y2", to.y);
+          line.setAttribute("class", "connection-line");
+          line.setAttribute("id", conn.id);
+          line.setAttribute("data-conn-id", conn.id);
+          line.style.pointerEvents = "stroke";
+
+          elements.connectionsGroup.appendChild(line);
+        });
+      }
+
+      // Click handler for connection lines
+      elements.connectionsGroup.addEventListener("click", function (e) {
+        if (state.mode !== "delete") return;
+        var connId = e.target.getAttribute("data-conn-id");
+        if (connId) deleteConnection(connId);
+      });
+
+      function deleteDevice(deviceId) {
+        var device = state.devices.get(deviceId);
+        if (!device) return;
+
+        state.connections = state.connections.filter(function (c) {
+          if (c.from === deviceId || c.to === deviceId) {
+            var otherId = c.from === deviceId ? c.to : c.from;
+            var other = state.devices.get(otherId);
+            if (other) other.usedPorts--;
+            return false;
+          }
+          return true;
+        });
+
+        var el = document.getElementById("device-" + deviceId);
+        if (el) el.remove();
+
+        state.devices.delete(deviceId);
+        renderConnections();
+        updateEmptyState();
+
+        if (state.selectedDevice === deviceId) {
+          state.selectedDevice = null;
+        }
+
+        addLog("🗑️ Dihapus: " + device.name, "warning");
+        saveHistory();
+      }
+
+      function deleteConnection(connId) {
+        var connIndex = -1;
+        for (var i = 0; i < state.connections.length; i++) {
+          if (state.connections[i].id === connId) {
+            connIndex = i;
+            break;
+          }
+        }
+        if (connIndex === -1) return;
+
+        var conn = state.connections[connIndex];
+        var from = state.devices.get(conn.from);
+        var to = state.devices.get(conn.to);
+
+        if (from) from.usedPorts--;
+        if (to) to.usedPorts--;
+
+        state.connections.splice(connIndex, 1);
+        renderConnections();
+
+        addLog("🗑️ Koneksi dihapus", "warning");
+        saveHistory();
+      }
+
+      function updateDeviceStyles() {
+        state.devices.forEach(function (device, id) {
+          var el = document.getElementById("device-" + id);
+          if (el) {
+            el.classList.remove("selected", "connecting");
+            if (state.selectedDevice === id) el.classList.add("selected");
+            if (state.connectingFrom === id) el.classList.add("connecting");
+          }
+        });
+      }
+
+      function updateEmptyState() {
+        elements.emptyState.style.display =
+          state.devices.size === 0 ? "flex" : "none";
+      }
+
+      function clearCanvas() {
+        state.devices.clear();
+        state.connections = [];
+        state.selectedDevice = null;
+        state.connectingFrom = null;
+        state.deviceCounter = { pc: 0, switch: 0, router: 0, server: 0, ap: 0 };
+
+        elements.devicesContainer.innerHTML = "";
+        elements.connectionsGroup.innerHTML = "";
+        elements.packetsContainer.innerHTML = "";
+
+        updateEmptyState();
+      }
+
+      function resetAll() {
+        clearCanvas();
+        state.currentInstruction = null;
+        state.quizAnswered = false;
+
+        elements.instructionBanner.classList.add("hidden");
+        elements.solutionBox.classList.add("hidden");
+        elements.activityLog.innerHTML =
+          '<div class="text-slate-500">Sistem direset...</div>';
+
+        addLog("🔄 Semua direset", "warning");
+        showToast("Semua telah direset!", "info");
+      }
+
+      function validateNetwork() {
+        if (!state.currentInstruction) {
+          return {
+            valid: false,
+            error:
+              'Tidak ada instruksi aktif. Klik "Instruksi Baru" terlebih dahulu.',
+            errorType: null,
+            errorDetail: null,
+          };
+        }
+
+        var req = state.currentInstruction.requirements;
+
+        // Check device counts
+        var deviceCounts = {};
+        state.devices.forEach(function (d) {
+          deviceCounts[d.type] = (deviceCounts[d.type] || 0) + 1;
+        });
+
+        for (var type in req.devices) {
+          var count = req.devices[type];
+          if ((deviceCounts[type] || 0) < count) {
+            currentError = { type: "missing_device", device: type };
+            return {
+              valid: false,
+              error:
+                "Kurang " +
+                deviceTemplates[type].name +
+                ". Dibutuhkan: " +
+                count +
+                ", Tersedia: " +
+                (deviceCounts[type] || 0),
+              errorType: "missing_device",
+              errorDetail: type,
+            };
+          }
+        }
+
+        // Check for isolated devices first
+        var connectedDevices = new Set();
+        state.connections.forEach(function (c) {
+          connectedDevices.add(c.from);
+          connectedDevices.add(c.to);
+        });
+
+        var isolated = [];
+        var isolatedTypes = [];
+        state.devices.forEach(function (d, id) {
+          if (!connectedDevices.has(id)) {
+            isolated.push(d.name);
+            isolatedTypes.push(d.type);
+          }
+        });
+
+        if (isolated.length > 0) {
+          currentError = { type: "isolated_device", devices: isolatedTypes };
+          return {
+            valid: false,
+            error: "Perangkat tidak terhubung: " + isolated.join(", "),
+            errorType: "isolated_device",
+            errorDetail: isolatedTypes[0],
+          };
+        }
+
+        // Check connections
+        var connectionPairs = [];
+        state.connections.forEach(function (c) {
+          var fromDevice = state.devices.get(c.from);
+          var toDevice = state.devices.get(c.to);
+          if (fromDevice && toDevice) {
+            var pair = [fromDevice.type, toDevice.type].sort().join("-");
+            connectionPairs.push(pair);
+          }
+        });
+
+        var requiredPairs = req.connections.map(function (c) {
+          return c.slice().sort().join("-");
+        });
+
+        var pairCounts = {};
+        connectionPairs.forEach(function (p) {
+          pairCounts[p] = (pairCounts[p] || 0) + 1;
+        });
+
+        var reqPairCounts = {};
+        requiredPairs.forEach(function (p) {
+          reqPairCounts[p] = (reqPairCounts[p] || 0) + 1;
+        });
+
+        for (var pair in reqPairCounts) {
+          var reqCount = reqPairCounts[pair];
+          if ((pairCounts[pair] || 0) < reqCount) {
+            var parts = pair.split("-");
+            currentError = { type: "missing_connection", pair: parts };
+            return {
+              valid: false,
+              error:
+                "Koneksi " +
+                (deviceTemplates[parts[0]]?.name || parts[0]) +
+                " ↔ " +
+                (deviceTemplates[parts[1]]?.name || parts[1]) +
+                " kurang. Dibutuhkan: " +
+                reqCount +
+                ", Tersedia: " +
+                (pairCounts[pair] || 0),
+              errorType: "missing_connection",
+              errorDetail: parts,
+            };
+          }
+        }
+
+        currentError = null;
+        return { valid: true };
+      }
+
+      function getQuizForError(errorType, errorDetail) {
+        if (!state.currentInstruction || !state.currentInstruction.quizzes)
+          return null;
+
+        var quizzes = state.currentInstruction.quizzes;
+
+        if (errorType === "missing_device" && quizzes.missing_device) {
+          return quizzes.missing_device[errorDetail] || null;
+        } else if (
+          errorType === "missing_connection" &&
+          quizzes.missing_connection
+        ) {
+          return quizzes.missing_connection;
+        } else if (errorType === "isolated_device" && quizzes.isolated_device) {
+          return quizzes.isolated_device;
+        }
+
+        return null;
+      }
+
+      function generateDetailedSolutionGuide() {
+        if (!state.currentInstruction || !currentError) {
+          return "Perbaiki topologi jaringan sesuai instruksi.";
+        }
+
+        var req = state.currentInstruction.requirements;
+        var guide = "";
+
+        if (currentError.type === "missing_device") {
+          var missingType = currentError.device;
+          var template = deviceTemplates[missingType];
+          var neededCount = req.devices[missingType] || 1;
+
+          // Count current devices
+          var currentCount = 0;
+          state.devices.forEach(function (d) {
+            if (d.type === missingType) currentCount++;
+          });
+          var toAdd = neededCount - currentCount;
+
+          guide = "�� PANDUAN PENYUSUNAN JARINGAN\n\n";
+          guide += "🔧 Masalah: Kekurangan perangkat " + template.name + "\n\n";
+          guide += "✅ Langkah-langkah penyelesaian:\n\n";
+          guide +=
+            '1️⃣ Cari perangkat "' +
+            template.name +
+            '" di panel PERANGKAT (kiri)\n\n';
+          guide +=
+            "2️⃣ Drag " + toAdd + "x " + template.name + " ke area canvas\n\n";
+          guide += '3️⃣ Pilih mode "Connect" di bagian MODE\n\n';
+          guide += "4️⃣ Klik " + template.name + " yang baru ditambahkan\n\n";
+          guide += "5️⃣ Klik Switch untuk menghubungkannya\n\n";
+          guide += '6️⃣ Klik "Test Konektivitas" untuk memverifikasi';
+        } else if (currentError.type === "missing_connection") {
+          guide = "📋 PANDUAN PENYUSUNAN JARINGAN\n\n";
+          guide += "🔧 Masalah: Koneksi antar perangkat tidak lengkap\n\n";
+          guide += "✅ Langkah-langkah penyelesaian:\n\n";
+          guide += '1️⃣ Pilih mode "Connect" di panel MODE (kiri bawah)\n\n';
+          guide += "2️⃣ Klik pada perangkat pertama yang ingin dihubungkan\n\n";
+          guide += "3️⃣ Klik pada perangkat tujuan (biasanya Switch)\n\n";
+          guide += "4️⃣ Ulangi untuk semua perangkat yang belum terhubung\n\n";
+          guide +=
+            "📝 Catatan: Semua PC dan Server harus terhubung ke Switch, lalu Switch ke Router\n\n";
+          guide += '5️⃣ Klik "Test Konektivitas" untuk memverifikasi';
+        } else if (currentError.type === "isolated_device") {
+          guide = "📋 PANDUAN PENYUSUNAN JARINGAN\n\n";
+          guide +=
+            "🔧 Masalah: Ada perangkat yang terisolasi (tidak terhubung)\n\n";
+          guide += "✅ Langkah-langkah penyelesaian:\n\n";
+          guide +=
+            "1️⃣ Identifikasi perangkat yang belum memiliki garis koneksi\n\n";
+          guide += '2️⃣ Pilih mode "Connect" di panel MODE (kiri bawah)\n\n';
+          guide += "3️⃣ Klik perangkat yang terisolasi\n\n";
+          guide += "4️⃣ Klik Switch untuk menghubungkannya ke jaringan\n\n";
+          guide +=
+            "📝 Catatan: Perangkat yang terhubung akan memiliki garis ke Switch\n\n";
+          guide += '5️⃣ Klik "Test Konektivitas" untuk memverifikasi';
+        }
+
+        // Add current instruction requirements
+        guide += "\n\n━━━━━━━━���━━━━━━━━━━━━━\n";
+        guide += "📌 TOPOLOGI YANG DIBUTUHKAN:\n\n";
+
+        for (var type in req.devices) {
+          var count = req.devices[type];
+          guide += "• " + count + "x " + deviceTemplates[type].name + "\n";
+        }
+
+        guide += "\n🔗 KONEKSI YANG DIBUTUHKAN:\n\n";
+        req.connections.forEach(function (conn, idx) {
+          guide +=
+            "• " +
+            deviceTemplates[conn[0]].name +
+            " ↔ " +
+            deviceTemplates[conn[1]].name +
+            "\n";
+        });
+
+        return guide;
+      }
+
+      function showQuizModal(errorType, errorDetail) {
+        if (!state.currentInstruction) return;
+
+        var quiz = getQuizForError(errorType, errorDetail);
+
+        if (!quiz) {
+          // Fallback to generic error
+          showToast("Error tidak dikenali", "error");
+          return;
+        }
+
+        state.currentQuiz = quiz;
+
+        elements.quizErrorContext.textContent =
+          "⚠️ Error: " + quiz.errorContext;
+        elements.quizQuestion.textContent = quiz.question;
+
+        // Shuffle options but ensure we have 5 options (A-E)
+        var shuffledOptions = quiz.options.slice().sort(function () {
+          return Math.random() - 0.5;
+        });
+
+        var optionsHtml = "";
+        shuffledOptions.forEach(function (opt, idx) {
+          var letter = String.fromCharCode(65 + idx); // A, B, C, D, E
+          optionsHtml +=
+            '<button class="quiz-option w-full text-left px-3 md:px-4 py-2 md:py-3 bg-slate-800 hover:bg-slate-700 border border-slate-600 hover:border-cyan-500 rounded-lg transition-all text-sm" data-correct="' +
+            opt.correct +
+            '"><span class="text-cyan-400 font-bold mr-2">' +
+            letter +
+            '.</span><span class="text-white">' +
+            opt.text +
+            "</span></button>";
+        });
+
+        elements.quizOptions.innerHTML = optionsHtml;
+        elements.quizModal.classList.remove("hidden");
+      }
+
+      // Quiz option click handler
+      elements.quizOptions.addEventListener("click", function (e) {
+        var btn = e.target.closest(".quiz-option");
+        if (!btn) return;
+
+        var isCorrect = btn.getAttribute("data-correct") === "true";
+        answerQuiz(isCorrect);
+      });
+
+      function answerQuiz(isCorrect) {
+        closeQuizModal();
+        state.quizAnswered = true;
+
+        if (isCorrect) {
+          addLog(
+            "✅ Jawaban Benar! Silakan perbaiki jaringan sesuai panduan.",
+            "success",
+          );
+          showToast("Jawaban Benar! Ikuti panduan di bawah.", "success");
+
+          // Generate detailed solution guide based on current error and instruction
+          var solutionGuide = generateDetailedSolutionGuide();
+          showSolution(true, solutionGuide);
+        } else {
+          addLog("❌ Jawaban Salah! Semua akan di-reset...", "error");
+          showToast("Jawaban Salah! Reset dalam 2 detik...", "error");
+          showSolution(false, "");
+
+          // Auto reset after wrong answer
+          setTimeout(function () {
+            resetAll();
+            showToast('Silakan mulai ulang dengan "Instruksi Baru"', "info");
+          }, 2000);
+        }
+      }
+
+      function closeQuizModal() {
+        elements.quizModal.classList.add("hidden");
+      }
+
+      function showConfirmCloseModal() {
+        document.getElementById("confirm-modal").classList.remove("hidden");
+      }
+
+      function hideConfirmCloseModal() {
+        document.getElementById("confirm-modal").classList.add("hidden");
+      }
+
+      function confirmCloseAndReset() {
+        hideConfirmCloseModal();
+        closeQuizModal();
+        resetAll();
+        showToast(
+          'Semua telah di-reset. Klik "Instruksi Baru" untuk memulai.',
+          "info",
+        );
+      }
+
+      function testConnectivity() {
+        if (state.devices.size === 0) {
+          showToast("Tambahkan perangkat terlebih dahulu!", "warning");
+          return;
+        }
+
+        if (!state.currentInstruction) {
+          showToast('Klik "Instruksi Baru" terlebih dahulu!', "warning");
+          return;
+        }
+
+        addLog("🔍 Menguji konektivitas...", "info");
+
+        var result = validateNetwork();
+
+        setTimeout(function () {
+          if (result.valid) {
+            addLog("✅ Jaringan sesuai dengan instruksi!", "success");
+            showToast("Konektivitas OK! Jaringan benar!", "success");
+            hideSolution();
+            state.quizAnswered = false;
+          } else {
+            addLog("❌ Error: " + result.error, "error");
+
+            if (!state.quizAnswered) {
+              setTimeout(function () {
+                showQuizModal(result.errorType, result.errorDetail);
+              }, 500);
+            }
+          }
+        }, 800);
+      }
+
+      function sendTestPacket() {
+        if (state.connections.length === 0) {
+          showToast("Tidak ada koneksi!", "warning");
+          return;
+        }
+
+        if (!state.currentInstruction) {
+          showToast('Klik "Instruksi Baru" terlebih dahulu!', "warning");
+          return;
+        }
+
+        var result = validateNetwork();
+
+        if (!result.valid) {
+          addLog("❌ Gagal mengirim paket: " + result.error, "error");
+
+          if (!state.quizAnswered) {
+            setTimeout(function () {
+              showQuizModal(result.errorType, result.errorDetail);
+            }, 500);
+          }
+          return;
+        }
+
+        // Toggle packet animation
+        if (state.isPacketAnimating) {
+          stopPacketAnimation();
+        } else {
+          startPacketAnimation();
+        }
+      }
+
+      function startPacketAnimation() {
+        if (state.connections.length === 0) return;
+
+        state.isPacketAnimating = true;
+        document.getElementById("packet-btn-text").textContent =
+          "Hentikan Paket";
+        addLog("📦 Memulai simulasi pengiriman paket...", "info");
+
+        // Animate packets continuously through all connections
+        var connectionIndex = 0;
+
+        function sendNextPacket() {
+          if (!state.isPacketAnimating) return;
+
+          var conn = state.connections[connectionIndex];
+          var from = state.devices.get(conn.from);
+          var to = state.devices.get(conn.to);
+
+          if (from && to) {
+            animatePacket(from, to, conn);
+          }
+
+          connectionIndex = (connectionIndex + 1) % state.connections.length;
+        }
+
+        // Send first packet immediately
+        sendNextPacket();
+
+        // Then send packets every 800ms
+        state.packetIntervalId = setInterval(sendNextPacket, 800);
+      }
+
+      function stopPacketAnimation() {
+        state.isPacketAnimating = false;
+        document.getElementById("packet-btn-text").textContent =
+          "Kirim Paket Data";
+
+        if (state.packetIntervalId) {
+          clearInterval(state.packetIntervalId);
+          state.packetIntervalId = null;
+        }
+
+        addLog("⏹️ Simulasi paket dihentikan", "info");
+      }
+
+      function animatePacket(from, to, conn) {
+        var packet = document.createElement("div");
+        packet.className = "packet";
+        packet.style.left = from.x + "px";
+        packet.style.top = from.y + "px";
+        packet.style.transform = "translate(-50%, -50%)";
+        elements.packetsContainer.appendChild(packet);
+
+        var line = document.getElementById(conn.id);
+        if (line) line.classList.add("active");
+
+        var duration = 600;
+        var startTime = performance.now();
+
+        function animate(currentTime) {
+          var elapsed = currentTime - startTime;
+          var progress = Math.min(elapsed / duration, 1);
+
+          var x = from.x + (to.x - from.x) * progress;
+          var y = from.y + (to.y - from.y) * progress;
+
+          packet.style.left = x + "px";
+          packet.style.top = y + "px";
+
+          if (progress < 1) {
+            requestAnimationFrame(animate);
+          } else {
+            packet.remove();
+            if (line) line.classList.remove("active");
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // Setup Drag and Drop
+      function setupDragDrop() {
+        var deviceItems = elements.toolbox.querySelectorAll(".device-item");
+
+        deviceItems.forEach(function (item) {
+          // Set draggable attribute explicitly
+          item.setAttribute("draggable", "true");
+
+          // Drag start
+          item.addEventListener("dragstart", function (e) {
+            if (!state.currentInstruction) {
+              e.preventDefault();
+              showToast('Klik "Instruksi Baru" terlebih dahulu!', "warning");
+              return;
+            }
+
+            var deviceType = item.getAttribute("data-type");
+            state.draggedType = deviceType;
+
+            // Set data for transfer
+            e.dataTransfer.effectAllowed = "copy";
+            e.dataTransfer.setData("text/plain", deviceType);
+            e.dataTransfer.setData("application/x-device-type", deviceType);
+
+            item.classList.add("dragging");
+            item.style.opacity = "0.5";
+          });
+
+          item.addEventListener("dragend", function () {
+            item.classList.remove("dragging");
+            item.style.opacity = "1";
+            state.draggedType = null;
+          });
+
+          // Touch support for mobile
+          var touchStartX, touchStartY;
+          var ghostElement = null;
+
+          item.addEventListener("touchstart", function (e) {
+            if (!state.currentInstruction) {
+              showToast('Klik "Instruksi Baru" terlebih dahulu!', "warning");
+              e.preventDefault();
+              return;
+            }
+
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            state.draggedType = item.getAttribute("data-type");
+
+            // Create ghost element
+            ghostElement = item.cloneNode(true);
+            ghostElement.style.position = "fixed";
+            ghostElement.style.pointerEvents = "none";
+            ghostElement.style.opacity = "0.7";
+            ghostElement.style.zIndex = "10000";
+            ghostElement.style.left = touchStartX + "px";
+            ghostElement.style.top = touchStartY + "px";
+            document.body.appendChild(ghostElement);
+
+            item.style.opacity = "0.5";
+          });
+
+          item.addEventListener("touchmove", function (e) {
+            if (!ghostElement) return;
+            e.preventDefault();
+
+            var touch = e.touches[0];
+            ghostElement.style.left = touch.clientX + "px";
+            ghostElement.style.top = touch.clientY + "px";
+          });
+
+          item.addEventListener("touchend", function (e) {
+            if (!ghostElement) return;
+
+            var touch = e.changedTouches[0];
+            var canvasRect = elements.canvas.getBoundingClientRect();
+
+            // Check if dropped on canvas
+            if (
+              touch.clientX >= canvasRect.left &&
+              touch.clientX <= canvasRect.right &&
+              touch.clientY >= canvasRect.top &&
+              touch.clientY <= canvasRect.bottom
+            ) {
+              var x = touch.clientX - canvasRect.left;
+              var y = touch.clientY - canvasRect.top;
+
+              x = Math.max(50, Math.min(canvasRect.width - 50, x));
+              y = Math.max(50, Math.min(canvasRect.height - 50, y));
+
+              createDevice(state.draggedType, x, y);
+            }
+
+            // Cleanup
+            if (ghostElement && ghostElement.parentNode) {
+              ghostElement.parentNode.removeChild(ghostElement);
+            }
+            ghostElement = null;
+            item.style.opacity = "1";
+            state.draggedType = null;
+          });
+        });
+
+        // Canvas drop zone - make sure it's the right element
+        var canvasArea = document.querySelector(
+          ".flex-1.relative.overflow-hidden.rounded-xl.glass-panel",
+        );
+        if (!canvasArea) canvasArea = elements.canvas;
+
+        canvasArea.addEventListener("dragenter", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+
+        canvasArea.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+
+          if (state.currentInstruction && state.draggedType) {
+            e.dataTransfer.dropEffect = "copy";
+            canvasArea.classList.add("drop-active");
+          }
+        });
+
+        canvasArea.addEventListener("dragleave", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+
+          // Only remove class if actually leaving canvas
+          var rect = canvasArea.getBoundingClientRect();
+          if (
+            e.clientX < rect.left ||
+            e.clientX >= rect.right ||
+            e.clientY < rect.top ||
+            e.clientY >= rect.bottom
+          ) {
+            canvasArea.classList.remove("drop-active");
+          }
+        });
+
+        canvasArea.addEventListener("drop", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          canvasArea.classList.remove("drop-active");
+
+          if (!state.currentInstruction) {
+            showToast('Klik "Instruksi Baru" terlebih dahulu!', "warning");
+            return;
+          }
+
+          // Try to get device type from multiple sources
+          var type =
+            e.dataTransfer.getData("application/x-device-type") ||
+            e.dataTransfer.getData("text/plain") ||
+            state.draggedType;
+
+          if (type && deviceTemplates[type]) {
+            var rect = canvasArea.getBoundingClientRect();
+            var x = e.clientX - rect.left;
+            var y = e.clientY - rect.top;
+
+            // Ensure within bounds
+            x = Math.max(50, Math.min(rect.width - 50, x));
+            y = Math.max(50, Math.min(rect.height - 50, y));
+
+            createDevice(type, x, y);
+          }
+
+          state.draggedType = null;
+        });
+
+        // Click on empty canvas to deselect
+        canvasArea.addEventListener("click", function (e) {
+          if (
+            e.target === canvasArea ||
+            e.target.id === "devices-container" ||
+            e.target.id === "empty-state"
+          ) {
+            state.selectedDevice = null;
+            state.connectingFrom = null;
+            updateDeviceStyles();
+          }
+        });
+      }
+
+      // Event Listeners for buttons
+      document
+        .getElementById("btn-instruction")
+        .addEventListener("click", generateInstruction);
+      document.getElementById("btn-reset").addEventListener("click", resetAll);
+      document
+        .getElementById("btn-hide-instruction")
+        .addEventListener("click", hideInstruction);
+      document
+        .getElementById("btn-hide-solution")
+        .addEventListener("click", hideSolution);
+      document
+        .getElementById("btn-test")
+        .addEventListener("click", testConnectivity);
+      document
+        .getElementById("btn-packet")
+        .addEventListener("click", sendTestPacket);
+      document.getElementById("btn-undo").addEventListener("click", undo);
+      document.getElementById("btn-redo").addEventListener("click", redo);
+
+      // Quiz close button - show confirmation modal instead of closing directly
+      document
+        .getElementById("btn-close-quiz")
+        .addEventListener("click", showConfirmCloseModal);
+
+      // Confirmation modal buttons
+      document
+        .getElementById("btn-cancel-close")
+        .addEventListener("click", hideConfirmCloseModal);
+      document
+        .getElementById("btn-confirm-close")
+        .addEventListener("click", confirmCloseAndReset);
+
+      elements.modeSelect.addEventListener("click", function () {
+        setMode("select");
+      });
+      elements.modeConnect.addEventListener("click", function () {
+        setMode("connect");
+      });
+      elements.modeDelete.addEventListener("click", function () {
+        setMode("delete");
+      });
+
+      // Initialize
+      setupDragDrop();
+      showIntroScreen();
+    </script>
+    <script>
+      (function () {
+        function c() {
+          var b = a.contentDocument || a.contentWindow.document;
+          if (b) {
+            var d = b.createElement("script");
+            d.innerHTML =
+              "window.__CF$cv$params={r:'9c659e9e75f438f0',t:'MTc2OTgyNDg3MC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";
+            b.getElementsByTagName("head")[0].appendChild(d);
+          }
+        }
+        if (document.body) {
+          var a = document.createElement("iframe");
+          a.height = 1;
+          a.width = 1;
+          a.style.position = "absolute";
+          a.style.top = 0;
+          a.style.left = 0;
+          a.style.border = "none";
+          a.style.visibility = "hidden";
+          document.body.appendChild(a);
+          if ("loading" !== document.readyState) c();
+          else if (window.addEventListener)
+            document.addEventListener("DOMContentLoaded", c);
+          else {
+            var e = document.onreadystatechange || function () {};
+            document.onreadystatechange = function (b) {
+              e(b);
+              "loading" !== document.readyState &&
+                ((document.onreadystatechange = e), c());
+            };
+          }
+        }
+      })();
+    </script>
+  </body>
+</html>
